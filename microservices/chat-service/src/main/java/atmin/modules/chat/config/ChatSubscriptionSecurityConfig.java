@@ -1,6 +1,6 @@
 package atmin.modules.chat.config;
 
-import atmin.chat.client.UserClient;
+import atmin.shared.client.user.UserClient;
 import atmin.common.exception.ResourceNotFoundException;
 import atmin.modules.chat.entity.Conversation;
 import atmin.modules.chat.repository.ConversationRepository;

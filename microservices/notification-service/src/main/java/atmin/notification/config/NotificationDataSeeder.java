@@ -6,7 +6,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -18,7 +17,6 @@ public class NotificationDataSeeder implements CommandLineRunner {
     private final NotificationRepository notificationRepository;
 
     @Override
-    @Transactional
     public void run(String... args) {
         if (notificationRepository.count() > 0) {
             log.info("===> notification-service đã có dữ liệu thông báo, bỏ qua seeder.");

@@ -20,4 +20,9 @@ public class PromotionClientFallback implements PromotionClient {
     public void useVoucher(String code, String userId) {
         log.warn("[Circuit Breaker Fallback] promotion-service không khả dụng khi dùng mã voucher: {}", code);
     }
+
+    @Override
+    public void rollbackVoucher(String code, String userId) {
+        log.warn("[Circuit Breaker Fallback] promotion-service không khả dụng khi hoàn voucher: {}", code);
+    }
 }

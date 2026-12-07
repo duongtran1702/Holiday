@@ -84,11 +84,6 @@ public class SseNotificationService {
         }
     }
 
-    public void broadcast(Object data) {
-        sendToAdmin(data);
-        userEmitters.keySet().forEach(userId -> sendToUser(userId, data));
-    }
-
     private void removeUserEmitter(String userId, SseEmitter emitter) {
         List<SseEmitter> list = userEmitters.get(userId);
         if (list != null) {

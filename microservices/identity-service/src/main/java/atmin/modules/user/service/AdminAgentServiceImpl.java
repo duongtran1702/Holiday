@@ -1,7 +1,7 @@
 package atmin.modules.user.service;
 
 import atmin.common.exception.ResourceNotFoundException;
-import atmin.modules.order.service.OrderService;
+import atmin.identity.client.OrderClient;
 import atmin.modules.user.dto.AgentResponseDTO;
 import atmin.modules.user.dto.UpdateCreditLimitRequestDTO;
 import atmin.modules.user.entity.AgentProfile;
@@ -27,7 +27,7 @@ public class AdminAgentServiceImpl implements AdminAgentService {
 
     private final AgentProfileRepository agentProfileRepository;
     private final UserRepository userRepository;
-    private final OrderService orderService;
+    private final OrderClient orderClient;
     private final IAgentEmailService agentEmailService;
 
     @Override
@@ -46,7 +46,7 @@ public class AdminAgentServiceImpl implements AdminAgentService {
             }
         }
         
-        Map<String, Long> orderCounts = orderService.getOrderCountsByUserIds(userIds);
+        Map<String, Long> orderCounts = orderClient.getOrderCountsByUserIds(userIds);
 
         return profiles.map(p -> {
             User u = userMap.get(p.getUserId());

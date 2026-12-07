@@ -5,6 +5,10 @@ import atmin.modules.order.dto.OrderResponse;
 import atmin.modules.order.entity.Order;
 import atmin.modules.order.entity.OrderStatus;
 import atmin.modules.order.repository.OrderRepository;
+import atmin.modules.product.api.ProductDto;
+import atmin.modules.product.api.ProductInternalApi;
+import atmin.modules.user.api.UserDto;
+import atmin.modules.user.api.UserInternalApi;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -17,7 +21,16 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -25,46 +38,49 @@ import java.util.stream.Collectors;
 public class DashboardService {
 
     private final OrderRepository orderRepository;
-    private final atmin.modules.product.api.ProductInternalApi productInternalApi;
-    private final atmin.modules.user.api.UserInternalApi userInternalApi;
+    private final ProductInternalApi productInternalApi;
+    private final UserInternalApi userInternalApi;
 
     @Transactional(readOnly = true)
     public DashboardResponse getDashboardMetrics() {
         LocalDateTime startOfDay = LocalDateTime.of(LocalDate.now(), LocalTime.MIN);
         LocalDateTime endOfDay = LocalDateTime.of(LocalDate.now(), LocalTime.MAX);
-        
+
         List<Order> todayOrders = orderRepository.findByCreatedAtBetween(startOfDay, endOfDay);
-        
+
         BigDecimal todayRevenue = todayOrders.stream()
                 .filter(this::isRevenueOrder)
                 .map(Order::getTotalAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-                
+
         int newOrdersCount = todayOrders.size();
-        
+
         List<Order> recentOrdersEntities = orderRepository.findAll(
                 PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "createdAt"))
         ).getContent();
-        
+
+        List<String> recentUserIds = recentOrdersEntities.stream()
+                .map(Order::getUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<String, UserDto> recentUserMap = fetchUsersMap(recentUserIds);
+
         List<OrderResponse> recentOrders = recentOrdersEntities.stream()
                 .map(o -> {
-                    atmin.modules.user.api.UserDto u = null;
-                    try {
-                        u = userInternalApi.getUserById(o.getUserId());
-                    } catch (Exception e) {}
+                    UserDto u = recentUserMap.get(o.getUserId());
                     String cName = u != null ? u.getFullName() : "Unknown";
                     String cEmail = u != null ? u.getEmail() : "";
                     String cPhone = u != null ? u.getPhoneNumber() : o.getPhoneNumber();
                     return OrderResponse.fromEntity(o, null, cName, cEmail, cPhone);
                 })
-                .collect(Collectors.toList());
-                
-        // Calculate lowStockSkuCount and lowStockProducts
-        List<atmin.modules.product.api.ProductDto> products = productInternalApi.getAllProducts();
+                .toList();
+
+        List<ProductDto> products = productInternalApi.getAllProducts();
         List<Map<String, Object>> lowStockProducts = new ArrayList<>();
         long lowStockSkuCount = 0;
-        
-        for (atmin.modules.product.api.ProductDto p : products) {
+
+        for (ProductDto p : products) {
             if (p.getStock() != null) {
                 for (Map.Entry<String, Integer> entry : p.getStock().entrySet()) {
                     if (entry.getValue() <= 5) {
@@ -77,51 +93,54 @@ public class DashboardService {
                 }
             }
         }
-        
+
         lowStockProducts.sort(Comparator.comparing(m -> (Integer) m.get("stock")));
         if (lowStockProducts.size() > 5) {
             lowStockProducts = lowStockProducts.subList(0, 5);
         }
 
-        // Calculate activeAgents
-        List<atmin.modules.user.api.UserDto> users = userInternalApi.getAllUsers();
+        List<UserDto> users = userInternalApi.getAllUsers();
         long activeAgents = 0;
         long totalCustomers = 0;
         long newCustomersToday = 0;
-        try {
+        if (users != null) {
             activeAgents = users.stream()
-                .filter(u -> "ACTIVE".equalsIgnoreCase(u.getStatus()) && u.getRoles() != null && u.getRoles().stream().anyMatch(r -> r.equalsIgnoreCase("AGENT")))
-                .count();
-                
-            List<atmin.modules.user.api.UserDto> customers = users.stream()
-                .filter(u -> u.getRoles() != null && u.getRoles().stream().anyMatch(r -> r.equalsIgnoreCase("CUSTOMER")))
-                .collect(Collectors.toList());
-                
+                    .filter(u -> "ACTIVE".equalsIgnoreCase(u.getStatus())
+                            && u.getRoles() != null
+                            && u.getRoles().stream().anyMatch(r -> r.equalsIgnoreCase("AGENT")))
+                    .count();
+
+            List<UserDto> customers = users.stream()
+                    .filter(u -> u.getRoles() != null
+                            && u.getRoles().stream().anyMatch(r -> r.equalsIgnoreCase("CUSTOMER")))
+                    .toList();
+
             totalCustomers = customers.size();
             newCustomersToday = customers.stream()
-                .filter(u -> u.getCreatedAt() != null && !u.getCreatedAt().isBefore(startOfDay) && !u.getCreatedAt().isAfter(endOfDay))
-                .count();
-        } catch (Exception e) {
-            // Fallback
+                    .filter(u -> u.getCreatedAt() != null
+                            && !u.getCreatedAt().isBefore(startOfDay)
+                            && !u.getCreatedAt().isAfter(endOfDay))
+                    .count();
         }
 
-        Set<String> agentUserIds = users.stream()
-                .filter(user -> user.getRoles() != null && user.getRoles().stream()
-                        .anyMatch(role -> "AGENT".equalsIgnoreCase(role)))
-                .map(atmin.modules.user.api.UserDto::getId)
+        Set<String> agentUserIds = users == null ? Set.of() : users.stream()
+                .filter(user -> user.getRoles() != null
+                        && user.getRoles().stream().anyMatch(role -> "AGENT".equalsIgnoreCase(role)))
+                .map(UserDto::getId)
                 .collect(Collectors.toSet());
 
-        // Revenue Chart Data (Last 7 months)
-        List<Map<String, Object>> revenueChartData = new ArrayList<>();
+        // Query only orders from the last 7 months instead of loading the entire table
         YearMonth currentMonth = YearMonth.now();
-        List<Order> allOrders = orderRepository.findAll();
-        
+        LocalDateTime sevenMonthsStart = currentMonth.minusMonths(6).atDay(1).atStartOfDay();
+        List<Order> recentSevenMonthsOrders = orderRepository.findByCreatedAtGreaterThanEqual(sevenMonthsStart);
+
+        List<Map<String, Object>> revenueChartData = new ArrayList<>();
         for (int i = 6; i >= 0; i--) {
             YearMonth targetMonth = currentMonth.minusMonths(i);
             LocalDateTime startOfMonth = targetMonth.atDay(1).atStartOfDay();
             LocalDateTime endOfMonth = targetMonth.atEndOfMonth().atTime(23, 59, 59);
-            
-            List<Order> revenueOrders = allOrders.stream()
+
+            List<Order> revenueOrders = recentSevenMonthsOrders.stream()
                     .filter(o -> !o.getCreatedAt().isBefore(startOfMonth) && !o.getCreatedAt().isAfter(endOfMonth))
                     .filter(this::isRevenueOrder)
                     .toList();
@@ -136,15 +155,23 @@ public class DashboardService {
             revenueChartData.add(monthData);
         }
 
-        // Order Status Data
+        // Aggregate status counts directly in MySQL instead of scanning all rows in Java
+        Map<OrderStatus, Long> statusCounts = new EnumMap<>(OrderStatus.class);
+        long totalOrders = 0;
+        for (Object[] row : orderRepository.countOrdersByStatus()) {
+            OrderStatus status = (OrderStatus) row[0];
+            long count = ((Number) row[1]).longValue();
+            statusCounts.put(status, count);
+            totalOrders += count;
+        }
+
+        long pendingCount = statusCounts.getOrDefault(OrderStatus.PENDING, 0L)
+                + statusCounts.getOrDefault(OrderStatus.PENDING_PAYMENT, 0L);
+        long processingCount = statusCounts.getOrDefault(OrderStatus.PAID, 0L);
+        long completedCount = statusCounts.getOrDefault(OrderStatus.COMPLETED, 0L);
+        long cancelledCount = statusCounts.getOrDefault(OrderStatus.CANCELLED, 0L);
+
         List<Map<String, Object>> orderStatusData = new ArrayList<>();
-        long totalOrders = allOrders.size();
-        
-        long pendingCount = allOrders.stream().filter(o -> o.getStatus() == OrderStatus.PENDING || o.getStatus() == OrderStatus.PENDING_PAYMENT).count();
-        long processingCount = allOrders.stream().filter(o -> o.getStatus() == OrderStatus.PAID).count();
-        long completedCount = allOrders.stream().filter(o -> o.getStatus() == OrderStatus.COMPLETED).count();
-        long cancelledCount = allOrders.stream().filter(o -> o.getStatus() == OrderStatus.CANCELLED).count();
-        
         orderStatusData.add(createStatusMap("Chờ xử lý", pendingCount, "bg-amber-400", totalOrders));
         orderStatusData.add(createStatusMap("Đang giao", processingCount, "bg-blue-400", totalOrders));
         orderStatusData.add(createStatusMap("Hoàn thành", completedCount, "bg-emerald-400", totalOrders));
@@ -163,7 +190,19 @@ public class DashboardService {
                 .recentOrders(recentOrders)
                 .build();
     }
-    
+
+    private Map<String, UserDto> fetchUsersMap(List<String> userIds) {
+        if (userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        try {
+            return userInternalApi.getUsersByIds(userIds).stream()
+                    .collect(Collectors.toMap(UserDto::getId, Function.identity(), (a, b) -> a));
+        } catch (Exception e) {
+            return Collections.emptyMap();
+        }
+    }
+
     private Map<String, Object> createStatusMap(String label, long count, String color, long total) {
         Map<String, Object> map = new HashMap<>();
         map.put("label", label);

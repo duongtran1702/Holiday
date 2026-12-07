@@ -1,6 +1,6 @@
 package atmin.modules.chat.controller;
 
-import atmin.chat.client.UserClient;
+import atmin.shared.client.user.UserClient;
 import atmin.chat.redis.RedisChatPublisher;
 import atmin.modules.chat.dto.MessageRequest;
 import atmin.modules.chat.service.ChatService;

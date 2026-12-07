@@ -5,7 +5,7 @@ import atmin.modules.notification.dto.MarkReadRequest;
 import atmin.modules.notification.dto.NotificationListResponse;
 import atmin.modules.notification.service.NotificationService;
 import atmin.modules.user.api.UserDto;
-import atmin.notification.client.UserClient;
+import atmin.shared.client.user.UserClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;

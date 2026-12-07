@@ -24,13 +24,10 @@ public class OrderController {
     @PostMapping
     public ResponseEntity<ApiResponse<OrderResponse>> createOrder(
             @Valid @RequestBody OrderRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             Authentication authentication) {
-        
-        // Ensure authentication gets user id (depends on your JWT setup)
-        // Assuming the name is the user ID or email. Let's assume we extract ID from principal
-        String userId = authentication.getName(); // Or custom extraction logic if needed
-        
-        OrderResponse response = orderService.createOrder(userId, request);
+        String userId = authentication.getName();
+        OrderResponse response = orderService.createOrder(userId, request, idempotencyKey);
         return ResponseEntity.ok(ApiResponse.success("Tạo đơn hàng thành công", response));
     }
 

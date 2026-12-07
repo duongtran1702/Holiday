@@ -15,6 +15,14 @@ public class PaymentInternalApiImpl implements PaymentInternalApi {
     public InvoiceDto getInvoiceByOrderId(String orderId) {
         Invoice invoice = invoiceRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new RuntimeException("Invoice not found for orderId: " + orderId));
-        return InvoiceDto.fromEntity(invoice);
+        return InvoiceDto.builder()
+                .id(invoice.getId())
+                .orderId(invoice.getOrderId())
+                .invoiceNumber(invoice.getInvoiceNumber())
+                .issuedDate(invoice.getIssuedDate())
+                .totalAmount(invoice.getTotalAmount())
+                .paymentStatus(invoice.getPaymentStatus())
+                .transactionReference(invoice.getTransactionReference())
+                .build();
     }
 }

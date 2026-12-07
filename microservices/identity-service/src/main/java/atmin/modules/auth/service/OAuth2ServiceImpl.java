@@ -9,15 +9,11 @@ import atmin.modules.user.repository.RoleRepository;
 import atmin.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.web.client.RestClient;
 
 import java.util.Map;
 import java.util.Set;
@@ -32,24 +28,20 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final ITokenManagementService tokenManagementService;
-    private final RestTemplate restTemplate;
+    private final RestClient.Builder restClientBuilder;
 
     @Override
     @Transactional
     public AuthResponse loginWithGoogle(GoogleLoginRequest request) {
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setBearerAuth(request.getAccessToken());
-            HttpEntity<String> entity = new HttpEntity<>("parameters", headers);
-
             ParameterizedTypeReference<Map<String, Object>> typeRef = new ParameterizedTypeReference<>() {};
-            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                    "https://www.googleapis.com/oauth2/v3/userinfo",
-                    HttpMethod.GET,
-                    entity,
-                    typeRef);
+            Map<String, Object> payload = restClientBuilder.build()
+                    .get()
+                    .uri("https://www.googleapis.com/oauth2/v3/userinfo")
+                    .headers(headers -> headers.setBearerAuth(request.getAccessToken()))
+                    .retrieve()
+                    .body(typeRef);
 
-            Map<String, Object> payload = response.getBody();
             if (payload == null || !payload.containsKey("email")) {
                 throw new UnauthorizedException("Invalid Access Token");
             }
@@ -63,7 +55,6 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
             User user = userRepository.findByEmailAndDeletedAtIsNull(email).orElse(null);
 
             if (user == null) {
-                // Register new user
                 Role customerRole = roleRepository.findByNameAndDeletedAtIsNull("CUSTOMER")
                         .orElseGet(() -> roleRepository.save(Role.builder().name("CUSTOMER").build()));
 

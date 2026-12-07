@@ -15,14 +15,15 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 public class PaymentController {
 
+    private static final ObjectMapper PAYOS_OBJECT_MAPPER = new ObjectMapper();
+
     private final PaymentService paymentService;
-    private final ObjectMapper objectMapper;
 
     @PostMapping("/webhook")
     public ResponseEntity<ApiResponse<String>> handlePayOSWebhook(@RequestBody String webhookBody) {
         ObjectNode node;
         try {
-            node = objectMapper.readValue(webhookBody, ObjectNode.class);
+            node = PAYOS_OBJECT_MAPPER.readValue(webhookBody, ObjectNode.class);
         } catch (Exception e) {
             log.error("PayOS Webhook JSON parse error: {}", e.getMessage(), e);
             throw new IllegalArgumentException("Dữ liệu JSON Webhook PayOS không hợp lệ: " + e.getMessage(), e);

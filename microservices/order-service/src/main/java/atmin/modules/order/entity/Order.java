@@ -8,12 +8,17 @@ import lombok.*;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.math.BigDecimal;
 
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", indexes = {
+        @Index(name = "idx_orders_user_created", columnList = "user_id, created_at"),
+        @Index(name = "idx_orders_status_created", columnList = "status, created_at"),
+        @Index(name = "idx_orders_email_status", columnList = "email_status")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -30,6 +35,12 @@ public class Order extends BaseEntity {
     // Unique numeric code for PayOS
     @Column(name = "order_code", unique = true, nullable = false)
     private Long orderCode;
+
+    @Column(name = "idempotency_key", unique = true, length = 100)
+    private String idempotencyKey;
+
+    @Column(name = "payment_url", length = 500)
+    private String paymentUrl;
 
     @Column(name = "user_id", nullable = false)
     private String userId;
@@ -60,7 +71,7 @@ public class Order extends BaseEntity {
     private ShippingStatus shippingStatus = ShippingStatus.NOT_SHIPPED;
 
     @Column(name = "estimated_delivery_date")
-    private java.time.LocalDate estimatedDeliveryDate;
+    private LocalDate estimatedDeliveryDate;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "email_status")

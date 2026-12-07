@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Data
 @Builder
@@ -19,14 +20,14 @@ public class NotificationResponse {
     private String targetRole;
     private String targetUserId;
     private String actionUrl;
-    private String metadata;
+    private Map<String, Object> metadata;
     private boolean isRead;
     private boolean isResolved;
     private LocalDateTime createdAt;
 
     public static NotificationResponse fromEntity(Notification entity) {
         return NotificationResponse.builder()
-                .id(entity.getId().toString())
+                .id(entity.getId())
                 .type(entity.getType())
                 .entityType(entity.getEntityType())
                 .entityId(entity.getEntityId())

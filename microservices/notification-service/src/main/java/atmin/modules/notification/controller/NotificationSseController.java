@@ -2,7 +2,7 @@ package atmin.modules.notification.controller;
 
 import atmin.modules.notification.sse.SseNotificationService;
 import atmin.modules.user.api.UserDto;
-import atmin.notification.client.UserClient;
+import atmin.shared.client.user.UserClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;

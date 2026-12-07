@@ -5,9 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.List;
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Set;
 
 @Data
 @Builder
@@ -24,7 +24,7 @@ public class ProductDto {
     private String image;
     private String badge;
     private String status;
-    private java.util.Set<String> colors;
-    private java.util.Set<String> sizes;
+    private Set<String> colors;
+    private Set<String> sizes;
     private Map<String, Integer> stock;
 }

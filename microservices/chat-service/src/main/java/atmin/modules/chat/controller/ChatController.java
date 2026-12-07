@@ -1,6 +1,6 @@
 package atmin.modules.chat.controller;
 
-import atmin.chat.client.UserClient;
+import atmin.shared.client.user.UserClient;
 import atmin.common.exception.ResourceNotFoundException;
 import atmin.common.response.ApiResponse;
 import atmin.modules.chat.dto.ConversationDTO;

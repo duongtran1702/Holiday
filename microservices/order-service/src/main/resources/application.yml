@@ -42,18 +42,6 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
 
-services:
-  identity:
-    url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
-  product:
-    url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
-  payment:
-    url: ${PAYMENT_SERVICE_URL:http://localhost:8084}
-  promotion:
-    url: ${PROMOTION_SERVICE_URL:http://localhost:8085}
-  notification:
-    url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
-
 eureka:
   client:
     service-url:
@@ -62,9 +50,3 @@ eureka:
     fetch-registry: true
   instance:
     prefer-ip-address: true
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info

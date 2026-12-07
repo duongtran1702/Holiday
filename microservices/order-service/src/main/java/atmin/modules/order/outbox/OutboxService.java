@@ -3,8 +3,8 @@ package atmin.modules.order.outbox;
 import atmin.modules.order.entity.OutboxEvent;
 import atmin.modules.order.entity.OutboxStatus;
 import atmin.modules.order.repository.OutboxEventRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,7 +32,7 @@ public class OutboxService {
                     .build();
             outboxEventRepository.save(event);
             log.debug("[Transactional Outbox] Đã ghi nhận event {} cho aggregateId {}", eventType, aggregateId);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("[Transactional Outbox] Lỗi serialize JSON payload cho aggregateId {}: {}", aggregateId, e.getMessage());
             throw new IllegalStateException("Lỗi ghi nhận Transactional Outbox Event", e);
         }

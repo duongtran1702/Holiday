@@ -5,7 +5,6 @@ import atmin.modules.order.entity.OutboxStatus;
 import atmin.modules.order.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -13,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Component
 @RequiredArgsConstructor
@@ -24,14 +24,12 @@ public class OutboxEventPublisher {
 
     private static final int BATCH_SIZE = 50;
     private static final int MAX_RETRIES = 5;
+    private static final long SEND_TIMEOUT_SECONDS = 5L;
 
     @Scheduled(fixedDelay = 2000)
     @Transactional
     public void publishPendingEvents() {
-        List<OutboxEvent> pendingEvents = outboxEventRepository.findByStatusOrderByCreatedAtAsc(
-                OutboxStatus.PENDING, PageRequest.of(0, BATCH_SIZE)
-        );
-
+        List<OutboxEvent> pendingEvents = outboxEventRepository.findPendingBatchForUpdate(BATCH_SIZE);
         if (pendingEvents.isEmpty()) {
             return;
         }
@@ -40,12 +38,17 @@ public class OutboxEventPublisher {
 
         for (OutboxEvent event : pendingEvents) {
             try {
-                kafkaTemplate.send(event.getTopic(), event.getAggregateId(), event.getPayload());
+                // Wait for broker ACK before marking PUBLISHED to avoid silent message loss
+                kafkaTemplate.send(event.getTopic(), event.getAggregateId(), event.getPayload())
+                        .get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 event.setStatus(OutboxStatus.PUBLISHED);
                 event.setProcessedAt(LocalDateTime.now());
                 log.info("[Transactional Outbox] Đã phát hành event {} cho aggregate {} lên topic {}",
                         event.getEventType(), event.getAggregateId(), event.getTopic());
             } catch (Exception ex) {
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
                 event.setRetryCount(event.getRetryCount() + 1);
                 String msg = ex.getMessage();
                 event.setErrorMessage(msg != null && msg.length() > 500 ? msg.substring(0, 500) : msg);

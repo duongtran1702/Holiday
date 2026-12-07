@@ -1,5 +1,21 @@
 # Global configurations served by Spring Cloud Config Server to all microservices
 spring:
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 5
+      connection-timeout: 5000
+  jpa:
+    properties:
+      hibernate:
+        default_batch_fetch_size: 25
+        order_inserts: true
+        order_updates: true
+        jdbc:
+          batch_size: 25
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -17,6 +33,9 @@ spring:
         spring.json.trusted.packages: "*"
   cloud:
     openfeign:
+      httpclient:
+        hc5:
+          enabled: true
       circuitbreaker:
         enabled: true
   mail:

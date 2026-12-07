@@ -1,14 +1,26 @@
 package atmin.modules.notification.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
+import java.util.Map;
 
-@Entity
-@Table(name = "notifications")
+@Document(collection = "notifications")
+@CompoundIndexes({
+        @CompoundIndex(name = "idx_user_read_created", def = "{'targetUserId': 1, 'isRead': 1, 'createdAt': -1}"),
+        @CompoundIndex(name = "idx_role_read_created", def = "{'targetRole': 1, 'isRead': 1, 'createdAt': -1}"),
+        @CompoundIndex(name = "idx_type_entity_resolved", def = "{'type': 1, 'entityId': 1, 'isResolved': 1}")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -17,48 +29,27 @@ import java.util.UUID;
 public class Notification {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    private String id;
 
-    @Column(name = "type", nullable = false)
     private String type;
-
-    @Column(name = "entity_type")
     private String entityType;
-
-    @Column(name = "entity_id")
     private String entityId;
-
-    @Column(name = "title")
     private String title;
-
-    @Column(name = "message", nullable = false)
     private String message;
-
-    @Column(name = "severity")
-    private String severity; // INFO, WARNING, CRITICAL
-
-    @Column(name = "target_role")
-    private String targetRole; // ADMIN, CUSTOMER, DAILY...
-
-    @Column(name = "target_user_id")
+    private String severity;
+    private String targetRole;
     private String targetUserId;
-
-    @Column(name = "action_url")
     private String actionUrl;
+    private Map<String, Object> metadata;
 
-    @Column(name = "metadata", columnDefinition = "text")
-    private String metadata; // JSON string
-
-    @Column(name = "is_read", nullable = false)
     @Builder.Default
     private boolean isRead = false;
 
-    @Column(name = "is_resolved", nullable = false)
     @Builder.Default
     private boolean isResolved = false;
 
-    @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
+    // Auto-expire notifications after 90 days without a cleanup cron job
+    @CreatedDate
+    @Indexed(name = "idx_notifications_ttl", expireAfter = "90d")
     private LocalDateTime createdAt;
 }

@@ -1,55 +1,68 @@
 package atmin.modules.chat.entity;
 
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
-@Entity
-@Table(name = "conversations")
+@Document(collection = "conversations")
+@CompoundIndexes({
+        @CompoundIndex(name = "idx_conv_customer_status", def = "{'customerId': 1, 'status': 1}"),
+        @CompoundIndex(name = "idx_conv_updated", def = "{'updatedAt': -1}")
+})
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Conversation {
+
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
-    @Column(name = "type")
     @Builder.Default
     private String type = "DIRECT";
 
-    @Column(name = "name")
     private String name;
-
-    @Column(name = "avatar_url")
     private String avatarUrl;
-
-    @Column(name = "customer_id", nullable = false, length = 36)
     private String customerId;
 
-    @Column(name = "status")
     @Builder.Default
-    private String status = "OPEN"; // e.g. "OPEN", "CLOSED"
+    private String status = "OPEN";
 
-    @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
+    // Embedded preview to avoid extra chat_messages query when listing conversations
+    private LastMessage lastMessage;
+
+    @CreatedDate
     private LocalDateTime createdAt;
 
-    @UpdateTimestamp
-    @Column(name = "updated_at")
+    @LastModifiedDate
     private LocalDateTime updatedAt;
 
-    @Transient
-    @JsonIgnore
-    @Builder.Default
-    private List<ChatMessage> messages = new ArrayList<>();
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class LastMessage {
+        private String id;
+        private String senderId;
+        private String senderName;
+        private String senderAvatar;
+        private String content;
+        private String contentType;
+        private String mediaUrl;
+        private String replyToId;
+        private String status;
+        private LocalDateTime createdAt;
+    }
 }

@@ -9,6 +9,7 @@ import atmin.modules.order.entity.ShippingStatus;
 import atmin.modules.order.entity.Order;
 import atmin.modules.order.entity.OrderItem;
 import atmin.modules.product.api.ProductDto;
+import atmin.modules.product.api.StockUpdateDto;
 import atmin.modules.user.api.UserDto;
 import atmin.modules.order.entity.OrderStatus;
 import atmin.modules.payment.entity.PaymentMethod;
@@ -16,22 +17,22 @@ import atmin.modules.order.repository.OrderItemRepository;
 import atmin.modules.order.repository.OrderRepository;
 import atmin.modules.product.api.ProductInternalApi;
 import atmin.modules.user.api.UserInternalApi;
-import atmin.modules.payment.service.PaymentService;
-import atmin.modules.payment.api.PaymentInternalApi;
 import atmin.modules.payment.api.InvoiceDto;
 import atmin.common.event.OrderEvents.OrderCancelledEvent;
 import atmin.common.event.OrderEvents.OrderCreatedEvent;
 import atmin.common.event.OrderEvents.OrderItemEventDto;
 import atmin.common.event.OrderEvents.OrderStatusUpdatedEvent;
 import atmin.modules.order.outbox.OutboxService;
-import atmin.modules.promotion.service.PromotionService;
 import atmin.modules.promotion.dto.PromotionDTO;
+import atmin.order.client.PaymentClient;
+import atmin.order.client.PromotionClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.hibernate.Hibernate;
 import java.util.stream.Collectors;
 
@@ -42,6 +43,7 @@ import java.util.HashMap;
 import java.util.Collections;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.concurrent.ThreadLocalRandom;
 import atmin.modules.payment.dto.PaymentRequestDto;
 
 @Service
@@ -53,31 +55,49 @@ public class OrderServiceImpl implements OrderService {
     private final OrderItemRepository orderItemRepository;
     private final ProductInternalApi productInternalApi;
     private final UserInternalApi userInternalApi;
-    private final PaymentService paymentService;
+    private final PaymentClient paymentClient;
     private final IOrderEmailService orderEmailService;
-    private final PaymentInternalApi paymentInternalApi;
     private final NotificationInternalApi notificationInternalApi;
-    private final PromotionService promotionService;
+    private final PromotionClient promotionClient;
     private final OutboxService outboxService;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
-    @Transactional
     public OrderResponse createOrder(String username, OrderRequest request) {
+        return createOrder(username, request, null);
+    }
+
+    @Override
+    public OrderResponse createOrder(String username, OrderRequest request, String idempotencyKey) {
         UserDto user = userInternalApi.getUserByEmail(username);
+        String normalizedKey = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey.trim()
+                : null;
 
-        // Auto-save address and phone if not present or different
-        userInternalApi.updateUserContactInfo(username, request.getPhoneNumber(), request.getShippingAddress());
+        if (normalizedKey != null) {
+            Order existing = orderRepository.findByIdempotencyKeyAndUserId(normalizedKey, user.getId()).orElse(null);
+            if (existing != null) {
+                populateOrderItems(existing);
+                return OrderResponse.fromEntity(
+                        existing, existing.getPaymentUrl(), user.getFullName(), user.getEmail(), user.getPhoneNumber());
+            }
+        }
 
-        // Build Order
+        try {
+            userInternalApi.updateUserContactInfo(username, request.getPhoneNumber(), request.getShippingAddress());
+        } catch (Exception e) {
+            log.warn("Không thể đồng bộ thông tin liên hệ cho {}: {}", username, e.getMessage());
+        }
+
         Order order = new Order();
         order.setUserId(user.getId());
+        order.setIdempotencyKey(normalizedKey);
         order.setShippingAddress(request.getShippingAddress());
         order.setPhoneNumber(request.getPhoneNumber());
         order.setPaymentMethod(request.getPaymentMethod());
         order.setShippingStatus(ShippingStatus.NOT_SHIPPED);
         order.setEstimatedDeliveryDate(LocalDate.now().plusDays(3));
-        
-        // Calculate total and prepare items
+
         BigDecimal totalAmount = BigDecimal.ZERO;
         List<OrderItem> orderItems = new ArrayList<>();
 
@@ -89,7 +109,7 @@ public class OrderServiceImpl implements OrderService {
         Map<String, ProductDto> productMap = products.stream()
                 .collect(Collectors.toMap(ProductDto::getId, p -> p));
 
-        List<atmin.modules.product.api.StockUpdateDto> stockUpdates = new ArrayList<>();
+        List<StockUpdateDto> stockUpdates = new ArrayList<>();
 
         for (OrderRequest.OrderItemDto itemDto : request.getItems()) {
             if (itemDto.getQuantity() == null || itemDto.getQuantity() <= 0) {
@@ -119,16 +139,16 @@ public class OrderServiceImpl implements OrderService {
                     .build();
             orderItems.add(orderItem);
 
-            // Chuẩn bị giảm số lượng tồn kho theo variant
             String variant = itemDto.getSelectedSize() + "-" + itemDto.getSelectedColor();
-            stockUpdates.add(new atmin.modules.product.api.StockUpdateDto(product.getId(), variant, itemDto.getQuantity()));
+            stockUpdates.add(new StockUpdateDto(product.getId(), variant, itemDto.getQuantity()));
         }
 
         productInternalApi.reduceStockBatch(stockUpdates);
 
+        boolean voucherUsed = false;
         if (request.getVoucherCode() != null && !request.getVoucherCode().trim().isEmpty()) {
             try {
-                PromotionDTO promotion = promotionService.validateVoucher(request.getVoucherCode(), totalAmount, user.getId());
+                PromotionDTO promotion = promotionClient.validateVoucher(request.getVoucherCode(), totalAmount, user.getId());
                 if (promotion.getDiscountAmount() != null) {
                     totalAmount = totalAmount.subtract(promotion.getDiscountAmount());
                 } else if (promotion.getDiscountPercentage() != null) {
@@ -138,73 +158,111 @@ public class OrderServiceImpl implements OrderService {
                 if (totalAmount.compareTo(BigDecimal.ZERO) < 0) {
                     totalAmount = BigDecimal.ZERO;
                 }
-                promotionService.useVoucher(request.getVoucherCode(), user.getId());
+                promotionClient.useVoucher(request.getVoucherCode(), user.getId());
+                voucherUsed = true;
             } catch (Exception e) {
+                rollbackCheckoutReservations(stockUpdates, null, user.getId());
                 log.warn("Không thể áp dụng mã giảm giá {}: {}", request.getVoucherCode(), e.getMessage());
                 throw new RuntimeException("Mã giảm giá không hợp lệ: " + e.getMessage());
             }
         }
 
         order.setTotalAmount(totalAmount);
-        
-        String paymentUrl = null;
+        order.setStatus(request.getPaymentMethod() == PaymentMethod.PAYOS
+                ? OrderStatus.PENDING_PAYMENT
+                : OrderStatus.PENDING);
 
+        // Hold DB connection only for local persistence (Order + OrderItems + Outbox)
+        Order savedOrder = persistOrderWithOutbox(
+                order, orderItems, user, voucherUsed ? request.getVoucherCode() : null, stockUpdates);
+        savedOrder.setOrderItems(orderItems);
+
+        String paymentUrl = null;
         if (request.getPaymentMethod() == PaymentMethod.PAYOS) {
-            order.setStatus(OrderStatus.PENDING_PAYMENT);
+            PaymentRequestDto paymentReq = PaymentRequestDto.builder()
+                    .orderCode(savedOrder.getOrderCode())
+                    .amount(savedOrder.getTotalAmount())
+                    .build();
+            paymentUrl = paymentClient.createPaymentLink(paymentReq);
+            if (paymentUrl != null) {
+                savedOrder.setPaymentUrl(paymentUrl);
+                orderRepository.save(savedOrder);
+            }
         } else {
-            order.setStatus(OrderStatus.PENDING);
+            orderEmailService.sendOrderConfirmationEmail(savedOrder, null);
         }
-        
+
+        return OrderResponse.fromEntity(savedOrder, paymentUrl, user.getFullName(), user.getEmail(), user.getPhoneNumber());
+    }
+
+    private Order persistOrderWithOutbox(Order order, List<OrderItem> orderItems, UserDto user,
+                                         String voucherCode, List<StockUpdateDto> stockUpdates) {
         int maxRetries = 3;
         for (int i = 0; i < maxRetries; i++) {
             try {
-                long orderCode = System.currentTimeMillis() % 10000000000L * 100 + (long)(Math.random() * 100);
-                order.setOrderCode(orderCode);
-                order = orderRepository.save(order);
-                break;
+                return transactionTemplate.execute(status -> {
+                    long orderCode = (System.currentTimeMillis() % 10_000_000_000L) * 100
+                            + ThreadLocalRandom.current().nextInt(100);
+                    order.setOrderCode(orderCode);
+                    Order persisted = orderRepository.save(order);
+
+                    for (OrderItem item : orderItems) {
+                        item.setOrderId(persisted.getId());
+                    }
+                    orderItemRepository.saveAll(orderItems);
+
+                    List<OrderItemEventDto> outboxItems = orderItems.stream()
+                            .map(item -> new OrderItemEventDto(
+                                    item.getProductId(),
+                                    item.getProductName(),
+                                    item.getSelectedSize() + "-" + item.getSelectedColor(),
+                                    item.getQuantity(),
+                                    item.getPrice()))
+                            .toList();
+                    OrderCreatedEvent createdEvent = new OrderCreatedEvent(
+                            persisted.getId(),
+                            persisted.getId(),
+                            persisted.getOrderCode(),
+                            persisted.getUserId(),
+                            user.getEmail(),
+                            user.getFullName(),
+                            persisted.getPhoneNumber(),
+                            persisted.getTotalAmount(),
+                            voucherCode,
+                            persisted.getPaymentMethod().name(),
+                            outboxItems);
+                    outboxService.recordEvent("ORDER", persisted.getId(), "ORDER_CREATED", "order-created-topic", createdEvent);
+                    return persisted;
+                });
             } catch (DataIntegrityViolationException e) {
                 if (i == maxRetries - 1) {
+                    rollbackCheckoutReservations(stockUpdates, voucherCode, user.getId());
                     throw new RuntimeException("Không thể tạo đơn hàng do trùng mã, vui lòng thử lại.", e);
                 }
+            } catch (RuntimeException e) {
+                rollbackCheckoutReservations(stockUpdates, voucherCode, user.getId());
+                throw e;
             }
         }
-        
-        for (OrderItem item : orderItems) {
-            item.setOrderId(order.getId());
+        throw new IllegalStateException("Không thể lưu đơn hàng");
+    }
+
+    private void rollbackCheckoutReservations(List<StockUpdateDto> stockUpdates, String voucherCode, String userId) {
+        for (StockUpdateDto update : stockUpdates) {
+            try {
+                productInternalApi.increaseStock(update.getProductId(), update.getVariant(), update.getQuantity());
+            } catch (Exception ex) {
+                log.error("Không thể hoàn tồn kho cho sản phẩm {} ({}): {}",
+                        update.getProductId(), update.getVariant(), ex.getMessage());
+            }
         }
-        orderItemRepository.saveAll(orderItems);
-        order.setOrderItems(orderItems); // For email usage if needed immediately
-
-        // Transactional Outbox: Đảm bảo sự kiện được lưu nguyên tử cùng với Order trong 1 DB transaction
-        List<OrderItemEventDto> outboxItems = orderItems.stream()
-                .map(i -> new OrderItemEventDto(i.getProductId(), i.getProductName(), i.getSelectedSize() + "-" + i.getSelectedColor(), i.getQuantity(), i.getPrice()))
-                .collect(Collectors.toList());
-        OrderCreatedEvent createdEvent = new OrderCreatedEvent(
-                order.getId(),
-                order.getId(),
-                order.getOrderCode(),
-                order.getUserId(),
-                user.getEmail(),
-                user.getFullName(),
-                order.getPhoneNumber(),
-                order.getTotalAmount(),
-                request.getVoucherCode(),
-                order.getPaymentMethod().name(),
-                outboxItems
-        );
-        outboxService.recordEvent("ORDER", order.getId(), "ORDER_CREATED", "order-created-topic", createdEvent);
-
-        if (request.getPaymentMethod() == PaymentMethod.PAYOS) {
-            PaymentRequestDto paymentReq = PaymentRequestDto.builder()
-                    .orderCode(order.getOrderCode())
-                    .amount(order.getTotalAmount())
-                    .build();
-            paymentUrl = paymentService.createPaymentLink(paymentReq);
-        } else {
-            orderEmailService.sendOrderConfirmationEmail(order, null);
+        if (voucherCode != null && !voucherCode.isBlank()) {
+            try {
+                promotionClient.rollbackVoucher(voucherCode, userId);
+            } catch (Exception ex) {
+                log.error("Không thể hoàn voucher {} cho user {}: {}", voucherCode, userId, ex.getMessage());
+            }
         }
-
-        return OrderResponse.fromEntity(order, paymentUrl, user.getFullName(), user.getEmail(), user.getPhoneNumber());
     }
 
     @Override
@@ -228,7 +286,7 @@ public class OrderServiceImpl implements OrderService {
                     orderEmailService.sendOrderConfirmationEmail(order, null);
                 }
             } else if (order.getPaymentMethod() == PaymentMethod.PAYOS && order.getStatus() != OrderStatus.PENDING_PAYMENT && order.getStatus() != OrderStatus.CANCELLED) {
-                InvoiceDto invoice = paymentInternalApi.getInvoiceByOrderId(orderId);
+                InvoiceDto invoice = paymentClient.getInvoiceByOrderId(orderId);
                 if (isManual) {
                     orderEmailService.sendPaymentSuccessEmailSync(
                             order, invoice.getInvoiceNumber(), invoice.getIssuedDate(), 
@@ -299,7 +357,7 @@ public class OrderServiceImpl implements OrderService {
         List<String> userIds = orders.stream()
                 .map(Order::getUserId)
                 .distinct()
-                .collect(java.util.stream.Collectors.toList());
+                .collect(Collectors.toList());
                 
         Map<String, UserDto> userMap = new HashMap<>();
         if (!userIds.isEmpty()) {

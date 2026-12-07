@@ -5,7 +5,7 @@ import atmin.modules.promotion.dto.PromotionDTO;
 import atmin.modules.promotion.dto.UserVoucherDTO;
 import atmin.modules.promotion.service.PromotionService;
 import atmin.modules.user.api.UserDto;
-import atmin.promotion.client.UserClient;
+import atmin.shared.client.user.UserClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

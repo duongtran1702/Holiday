@@ -17,10 +17,6 @@
 credentials.json
 client_secret*.json
 
-# Nhật ký nội bộ (Changelog nội bộ)
-update.md
-**/update.md
-
 # -------------------------------------------------------------------------
 # 2. JAVA & GRADLE BUILD ARTIFACTS
 # -------------------------------------------------------------------------

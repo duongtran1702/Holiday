@@ -1,51 +1,50 @@
 package atmin.modules.chat.entity;
 
-
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "chat_messages")
+@Document(collection = "chat_messages")
+@CompoundIndexes({
+        @CompoundIndex(name = "idx_msg_conv_created", def = "{'conversationId': 1, 'createdAt': -1}"),
+        @CompoundIndex(name = "idx_msg_conv_status_sender", def = "{'conversationId': 1, 'status': 1, 'senderId': 1}")
+})
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class ChatMessage {
+
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
-    @Column(name = "conversation_id", nullable = false)
     private String conversationId;
-
-    @Column(name = "sender_id", nullable = false, length = 36)
     private String senderId;
-
-    @Column(name = "content", columnDefinition = "TEXT")
+    private String senderName;
+    private String senderAvatar;
     private String content;
 
-    @Column(name = "content_type")
     @Builder.Default
-    private String contentType = "TEXT"; // e.g. "TEXT", "IMAGE", "FILE", "SYSTEM"
+    private String contentType = "TEXT";
 
-    @Column(name = "media_url")
     private String mediaUrl;
-
-    @Column(name = "reply_to_id")
     private String replyToId;
 
-    @Column(name = "status")
     @Builder.Default
-    private String status = "SENT"; // "SENT", "DELIVERED", "READ"
+    private String status = "SENT";
 
-    @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
+    @CreatedDate
     private LocalDateTime createdAt;
 }

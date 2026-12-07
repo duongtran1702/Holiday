@@ -13,7 +13,9 @@ import java.util.Set;
 import java.util.UUID;
 
 @Entity
-@Table(name = "products")
+@Table(name = "products", indexes = {
+        @Index(name = "idx_products_status_category_created", columnList = "status, category, created_at")
+})
 @Getter
 @Setter
 @NoArgsConstructor

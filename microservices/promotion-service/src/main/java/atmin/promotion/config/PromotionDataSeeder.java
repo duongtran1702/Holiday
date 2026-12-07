@@ -5,7 +5,7 @@ import atmin.modules.promotion.entity.UserVoucherWallet;
 import atmin.modules.promotion.repository.PromotionRepository;
 import atmin.modules.promotion.repository.UserVoucherWalletRepository;
 import atmin.modules.user.api.UserDto;
-import atmin.promotion.client.UserClient;
+import atmin.shared.client.user.UserClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;

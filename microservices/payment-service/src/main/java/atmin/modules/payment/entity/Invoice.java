@@ -13,7 +13,9 @@ import java.util.UUID;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "invoices")
+@Table(name = "invoices", indexes = {
+        @Index(name = "idx_invoices_issued_date", columnList = "issued_date")
+})
 @Getter
 @Setter
 @NoArgsConstructor

@@ -1,12 +1,12 @@
 package atmin.product.config;
 
+import atmin.modules.product.catalog.sync.ProductCatalogSyncService;
 import atmin.modules.product.entity.Product;
 import atmin.modules.product.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -19,12 +19,13 @@ import java.util.Set;
 public class ProductDataSeeder implements CommandLineRunner {
 
     private final ProductRepository productRepository;
+    private final ProductCatalogSyncService productCatalogSyncService;
 
     @Override
-    @Transactional
     public void run(String... args) {
         if (productRepository.count() > 0) {
             log.info("===> product-service đã có dữ liệu sản phẩm, bỏ qua seeder.");
+            productCatalogSyncService.backfillIfEmpty();
             return;
         }
 
@@ -174,6 +175,7 @@ public class ProductDataSeeder implements CommandLineRunner {
         );
 
         productRepository.saveAll(products);
+        productCatalogSyncService.backfillIfEmpty();
         log.info("===> Đã nạp thành công 10 sản phẩm mẫu vào database holiday_product!");
     }
 }

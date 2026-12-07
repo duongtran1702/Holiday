@@ -1,8 +1,9 @@
 package atmin.modules.user.service;
 
+import atmin.common.exception.DuplicateResourceException;
+import atmin.identity.client.MediaClient;
 import atmin.modules.auth.dto.AuthResponse;
 import atmin.modules.user.entity.User;
-import atmin.modules.media.service.UploadService;
 import atmin.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,7 +17,7 @@ import atmin.common.exception.BadRequestException;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
-    private final UploadService uploadService;
+    private final MediaClient mediaClient;
 
     @Override
     @Transactional
@@ -24,7 +25,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByEmailAndDeletedAtIsNull(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        String avatarUrl = uploadService.uploadFile(file);
+        String avatarUrl = mediaClient.uploadFile(file);
         user.setAvatarUrl(avatarUrl);
         userRepository.save(user);
 
@@ -45,7 +46,7 @@ public class UserServiceImpl implements UserService {
                 throw new BadRequestException("Số điện thoại không hợp lệ (phải bắt đầu bằng 0 hoặc +84 và có 10 chữ số)");
             }
             if (!phone.equals(user.getPhoneNumber()) && userRepository.existsByPhoneNumberAndDeletedAtIsNull(phone)) {
-                throw new atmin.common.exception.DuplicateResourceException("Số điện thoại " + phone + " đã được sử dụng bởi tài khoản khác!");
+                throw new DuplicateResourceException("Số điện thoại " + phone + " đã được sử dụng bởi tài khoản khác!");
             }
             user.setPhoneNumber(phone);
         }

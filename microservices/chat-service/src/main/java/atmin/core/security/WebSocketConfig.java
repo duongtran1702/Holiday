@@ -1,7 +1,7 @@
 package atmin.core.security;
 
 import atmin.core.security.jwt.JwtAuthorityMapper;
-import atmin.core.security.jwt.JwtProvider;
+import atmin.core.security.jwt.JwtTokenVerifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,7 +31,7 @@ import java.util.List;
 @Slf4j
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-    private final JwtProvider jwtProvider;
+    private final JwtTokenVerifier jwtTokenVerifier;
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
@@ -62,10 +62,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     if (authHeader != null && authHeader.startsWith("Bearer ")) {
                         String token = authHeader.substring(7).trim();
                         try {
-                            jwtProvider.validateAccessToken(token);
-                            String username = jwtProvider.getUsernameFromToken(token);
-                            List<String> roles = jwtProvider.getRolesFromToken(token);
-                            List<String> permissions = jwtProvider.getPermissionsFromToken(token);
+                            jwtTokenVerifier.validateAccessToken(token);
+                            String username = jwtTokenVerifier.getUsernameFromToken(token);
+                            List<String> roles = jwtTokenVerifier.getRolesFromToken(token);
+                            List<String> permissions = jwtTokenVerifier.getPermissionsFromToken(token);
                             
                             List<GrantedAuthority> authorities = JwtAuthorityMapper.map(roles, permissions);
                                     
