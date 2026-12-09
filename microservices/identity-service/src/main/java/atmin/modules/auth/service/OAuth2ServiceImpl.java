@@ -9,6 +9,7 @@ import atmin.modules.user.repository.RoleRepository;
 import atmin.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -30,12 +31,40 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
     private final ITokenManagementService tokenManagementService;
     private final RestClient.Builder restClientBuilder;
 
+    @Value("${google.client-id:}")
+    private String googleClientId;
+
     @Override
     @Transactional
     public AuthResponse loginWithGoogle(GoogleLoginRequest request) {
         try {
+            RestClient restClient = restClientBuilder.build();
             ParameterizedTypeReference<Map<String, Object>> typeRef = new ParameterizedTypeReference<>() {};
-            Map<String, Object> payload = restClientBuilder.build()
+
+            // Verify token audience (aud/azp) against our configured Google Client ID
+            if (googleClientId != null && !googleClientId.isBlank()) {
+                Map<String, Object> tokenInfo = restClient.get()
+                        .uri(uriBuilder -> uriBuilder
+                                .scheme("https")
+                                .host("oauth2.googleapis.com")
+                                .path("/tokeninfo")
+                                .queryParam("access_token", request.getAccessToken())
+                                .build())
+                        .retrieve()
+                        .body(typeRef);
+
+                if (tokenInfo == null) {
+                    throw new UnauthorizedException("Token Google không hợp lệ");
+                }
+                String aud = String.valueOf(tokenInfo.getOrDefault("aud", ""));
+                String azp = String.valueOf(tokenInfo.getOrDefault("azp", ""));
+                if (!googleClientId.equals(aud) && !googleClientId.equals(azp)) {
+                    log.warn("Google token audience mismatch: aud={}, azp={}", aud, azp);
+                    throw new UnauthorizedException("Token Google không thuộc ứng dụng này");
+                }
+            }
+
+            Map<String, Object> payload = restClient
                     .get()
                     .uri("https://www.googleapis.com/oauth2/v3/userinfo")
                     .headers(headers -> headers.setBearerAuth(request.getAccessToken()))
@@ -70,14 +99,13 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
 
                 user = userRepository.save(user);
             } else {
-                if (!"GOOGLE".equals(user.getAuthProvider())) {
-                    throw new UnauthorizedException("Vui lòng đăng nhập bằng mật khẩu");
-                }
                 validateExistingGoogleUser(user);
             }
 
             log.info("Người dùng {} ({}) đăng nhập Google thành công", user.getFullName(), user.getEmail());
             return tokenManagementService.buildAuthResponse(user, true);
+        } catch (UnauthorizedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Google login failed", e);
             throw new UnauthorizedException("Đăng nhập bằng Google thất bại: " + e.getMessage());

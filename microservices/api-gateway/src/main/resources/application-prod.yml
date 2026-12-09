@@ -1,0 +1,5 @@
+﻿# Production profile overrides for api-gateway
+logging:
+  level:
+    atmin: INFO
+

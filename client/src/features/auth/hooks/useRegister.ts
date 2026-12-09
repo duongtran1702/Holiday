@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { atminDispatch } from '../../../core/store/reduxHook';
 import { setCredentials } from '../store/authSlice';
@@ -8,12 +8,22 @@ export const useRegister = () => {
     const navigate = useNavigate();
     const dispatch = atminDispatch();
     const [tab, setTab] = useState<"b2c" | "b2b">("b2c");
-    const [b2cStep, setB2cStep] = useState<"form" | "done">("form");
+    const [b2cStep, setB2cStep] = useState<"form" | "verify" | "done">("form");
     const [b2bStep, setB2bStep] = useState<"form" | "pending">("form");
     const [isRegistering, setIsRegistering] = useState(false);
 
     const [b2c, setB2c] = useState({ name: "", phone: "", email: "", pw: "", confirm: "" });
     const [b2cError, setB2cError] = useState("");
+    const [verifyOtp, setVerifyOtp] = useState("");
+    const [verifyError, setVerifyError] = useState("");
+    const [verifyLocked, setVerifyLocked] = useState(false);
+    const [resendCountdown, setResendCountdown] = useState(0);
+
+    useEffect(() => {
+        if (resendCountdown <= 0) return;
+        const timer = setTimeout(() => setResendCountdown((c) => c - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [resendCountdown]);
 
     const [b2b, setB2b] = useState({ name: "", phone: "", email: "", pw: "", confirm: "", business: "", tax: "", address: "" });
     const [b2bError, setB2bError] = useState("");
@@ -40,17 +50,59 @@ export const useRegister = () => {
         const e = validateB2C(); 
         if (e) { setB2cError(e); return; } 
         
+        setB2cError("");
         setIsRegistering(true);
         try {
-            const response = await authApi.register({ email: b2c.email, password: b2c.pw, fullName: b2c.name, phone: b2c.phone });
-            const { user, accessToken } = response.data;
-            let roleStr = user.role?.toLowerCase() as any || "customer";
-            dispatch(setCredentials({ user, accessToken, role: roleStr }));
-            setB2cStep("done");
+            await authApi.register({ email: b2c.email, password: b2c.pw, fullName: b2c.name, phone: b2c.phone });
+            setVerifyOtp("");
+            setVerifyError("");
+            setVerifyLocked(false);
+            setResendCountdown(60);
+            setB2cStep("verify");
         } catch (err: any) {
             setB2cError(err.response?.data?.message || "Đăng ký thất bại");
         } finally {
             setIsRegistering(false);
+        }
+    };
+
+    const handleVerifyEmail = async () => {
+        if (verifyLocked) return;
+        if (!/^\d{6}$/.test(verifyOtp.trim())) {
+            setVerifyError("Vui lòng nhập đủ 6 chữ số xác minh.");
+            return;
+        }
+        setVerifyError("");
+        setIsRegistering(true);
+        try {
+            const response = await authApi.verifyEmail({ email: b2c.email, otpCode: verifyOtp.trim() });
+            const { user, accessToken } = response.data;
+            const roleStr = (user.role?.toLowerCase() as any) || "customer";
+            dispatch(setCredentials({ user, accessToken, role: roleStr }));
+            setB2cStep("done");
+        } catch (err: any) {
+            const rawMsg: string = err.response?.data?.message || "Mã xác minh không hợp lệ.";
+            if (rawMsg.includes("OTP_MAX_ATTEMPTS") || rawMsg.includes("OTP_EXPIRED")) {
+                setVerifyLocked(true);
+                setVerifyOtp("");
+            }
+            setVerifyError(rawMsg.replace("OTP_MAX_ATTEMPTS:", "").replace("OTP_EXPIRED:", "").trim());
+        } finally {
+            setIsRegistering(false);
+        }
+    };
+
+    const handleResendVerification = async () => {
+        if (resendCountdown > 0) return;
+        setVerifyError("");
+        setResendCountdown(60);
+        try {
+            await authApi.resendVerification({ email: b2c.email });
+            setVerifyOtp("");
+            setVerifyLocked(false);
+        } catch (err: any) {
+            setResendCountdown(0);
+            setVerifyError(err.response?.data?.message || "Không thể gửi lại mã xác minh.");
         }
     };
 
@@ -87,6 +139,12 @@ export const useRegister = () => {
         b2b, setB2b,
         b2bError, setB2bError,
         handleB2CSubmit,
+        handleVerifyEmail,
+        handleResendVerification,
+        verifyOtp, setVerifyOtp,
+        verifyError,
+        verifyLocked,
+        resendCountdown,
         handleB2BSubmit,
         navigate
     };

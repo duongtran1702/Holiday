@@ -14,6 +14,12 @@ export function RegisterPage() {
     b2b, setB2b,
     b2bError, setB2bError,
     handleB2CSubmit,
+    handleVerifyEmail,
+    handleResendVerification,
+    verifyOtp, setVerifyOtp,
+    verifyError,
+    verifyLocked,
+    resendCountdown,
     handleB2BSubmit,
     navigate
   } = useRegister();
@@ -69,6 +75,48 @@ export function RegisterPage() {
               className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all disabled:opacity-70 flex items-center justify-center gap-2">
               {isRegistering ? "Đang đăng ký..." : "Đăng ký tài khoản" } <ArrowRight size={14} />
             </button>
+          </div>
+        )}
+
+        {tab === "b2c" && b2cStep === "verify" && (
+          <div className="space-y-4 py-2">
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+              Mã xác minh gồm 6 chữ số đã được gửi tới <strong>{b2c.email}</strong>. Vui lòng kiểm tra hòm thư để kích hoạt tài khoản.
+            </div>
+            <InputField
+              label="Mã xác minh email (6 chữ số)"
+              icon={Mail}
+              type="text"
+              placeholder="123456"
+              value={verifyOtp}
+              onChange={(v) => { if (/^\d{0,6}$/.test(v)) setVerifyOtp(v); }}
+              disabled={verifyLocked}
+              required
+            />
+            {verifyError && (
+              <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                <AlertCircle size={14} />{verifyError}
+              </div>
+            )}
+            <button
+              onClick={handleVerifyEmail}
+              disabled={isRegistering || verifyLocked}
+              className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all disabled:opacity-70 flex items-center justify-center gap-2"
+            >
+              {isRegistering ? "Đang xác minh..." : verifyLocked ? "Vui lòng gửi lại mã mới" : <>Xác minh & Hoàn tất <ArrowRight size={14} /></>}
+            </button>
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button type="button" onClick={() => setB2cStep("form")} className="text-muted-foreground hover:text-foreground">
+                Quay lại sửa thông tin
+              </button>
+              {resendCountdown > 0 ? (
+                <span className="text-muted-foreground">Gửi lại mã ({resendCountdown}s)</span>
+              ) : (
+                <button type="button" onClick={handleResendVerification} className="text-accent font-semibold hover:underline">
+                  Gửi lại mã xác minh
+                </button>
+              )}
+            </div>
           </div>
         )}
 

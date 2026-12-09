@@ -1,0 +1,5 @@
+﻿# Production profile overrides for config-server
+logging:
+  level:
+    atmin: INFO
+

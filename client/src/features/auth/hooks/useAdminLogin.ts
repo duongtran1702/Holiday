@@ -12,6 +12,7 @@ export const useAdminLogin = () => {
     const [adminPw, setAdminPw] = useState("");
     const [adminStep, setAdminStep] = useState<"creds" | "otp" | "locked">("creds");
     const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+    const [challengeId, setChallengeId] = useState<string | undefined>(undefined);
     const [adminError, setAdminError] = useState("");
     const [failCount, setFailCount] = useState(0);
     const [countdown, setCountdown] = useState(0);
@@ -41,6 +42,7 @@ export const useAdminLogin = () => {
             }
             
             if (require2fa) {
+                setChallengeId((response.data as any).challengeId);
                 setAdminStep("otp");
                 setCountdown(60);
             } else {
@@ -61,7 +63,10 @@ export const useAdminLogin = () => {
         setCountdown(60);
         
         try {
-            await authApi.login({ email: adminEmail, password: adminPw });
+            const response = await authApi.login({ email: adminEmail, password: adminPw, portal: 'admin' });
+            if ((response.data as any)?.challengeId) {
+                setChallengeId((response.data as any).challengeId);
+            }
             setOtp(["", "", "", "", "", ""]);
             otpRefs.current[0]?.focus();
         } catch (err: any) {
@@ -82,7 +87,7 @@ export const useAdminLogin = () => {
         if (code.length < 6) return;
         
         try {
-            const response = await authApi.verify2fa({ email: adminEmail, otpCode: code });
+            const response = await authApi.verify2fa({ email: adminEmail, otpCode: code, challengeId });
             const { user, accessToken } = response.data;
             
             const roleStr = user.role?.toLowerCase() as AuthRole;

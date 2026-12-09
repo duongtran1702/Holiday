@@ -36,8 +36,12 @@ spring:
 
 jwt:
   secret-key: ${JWT_SECRET_KEY:WVhSdGFXNHRkSEpoYmkxMmFYQXRjSEp2TFdWc2FYUmxMV1JsZG1Wc2IzQmxjaTFpWVdOclpXNWtMVEpyTmc9PQ==}
-  access-expiration: 900000
+  access-expiration: 300000
   refresh-expiration: 604800000
+
+app:
+  cookie:
+    secure: ${COOKIE_SECURE:false}
 
 google:
   client-id: ${GOOGLE_CLIENT_ID:}

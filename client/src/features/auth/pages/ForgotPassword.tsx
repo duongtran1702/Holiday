@@ -1,14 +1,15 @@
 import { Mail, ArrowRight, RefreshCw, AlertCircle, CheckCircle } from "lucide-react";
 import { InputField } from "../../../core/components/common/InputField";
 import { AuthLayout } from "../../../core/layout/AuthLayout";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { authApi } from "../services/auth.api";
 import { toast } from "sonner";
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
+  const location = useLocation();
+  const [email, setEmail] = useState((location.state as { email?: string } | null)?.email || "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);

@@ -34,6 +34,8 @@ export function ResetPasswordPage() {
     try {
       await authApi.forgotPassword({ email });
       setOtp(["", "", "", "", "", ""]);
+      setOtpLocked(false);
+      setError(null);
       otpRefs.current[0]?.focus();
       toast.success("Đã gửi lại mã OTP vào email của bạn.");
     } catch (err: any) {
@@ -45,9 +47,10 @@ export function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [otpLocked, setOtpLocked] = useState(false);
 
   const handleOtpInput = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
+    if (otpLocked || !/^\d*$/.test(value)) return;
     const newOtp = [...otp];
     newOtp[index] = value;
     setOtp(newOtp);
@@ -55,6 +58,14 @@ export function ResetPasswordPage() {
   };
 
   const handleSubmit = async () => {
+    if (otpLocked) {
+      setError("Mã OTP đã bị vô hiệu hóa do nhập sai quá 5 lần. Vui lòng gửi lại mã mới.");
+      return;
+    }
+    if (!email) {
+      setError("Thiếu thông tin email. Vui lòng quay lại trang Quên mật khẩu.");
+      return;
+    }
     const token = otp.join("");
     if (token.length < 6 || !newPassword || !confirmPassword) {
       setError("Vui lòng điền đầy đủ thông tin.");
@@ -64,19 +75,24 @@ export function ResetPasswordPage() {
       setError("Mật khẩu xác nhận không khớp.");
       return;
     }
-    if (newPassword.length < 6) {
-      setError("Mật khẩu phải dài ít nhất 6 ký tự.");
+    if (newPassword.length < 8) {
+      setError("Mật khẩu mới phải dài ít nhất 8 ký tự.");
       return;
     }
 
     setLoading(true);
     setError(null);
     try {
-      await authApi.resetPassword({ token, newPassword, confirmPassword });
+      await authApi.resetPassword({ email, token, newPassword, confirmPassword });
       setSuccess(true);
       toast.success("Đặt lại mật khẩu thành công!");
     } catch (err: any) {
-      setError(err.response?.data?.message || "Mã khôi phục không hợp lệ hoặc đã hết hạn.");
+      const rawMsg: string = err.response?.data?.message || "Mã khôi phục không hợp lệ hoặc đã hết hạn.";
+      if (rawMsg.includes("OTP_MAX_ATTEMPTS") || rawMsg.includes("OTP_EXPIRED")) {
+        setOtpLocked(true);
+        setOtp(["", "", "", "", "", ""]);
+      }
+      setError(rawMsg.replace("OTP_MAX_ATTEMPTS:", "").replace("OTP_EXPIRED:", "").trim());
     } finally {
       setLoading(false);
     }
@@ -122,10 +138,10 @@ export function ResetPasswordPage() {
               <div className="flex gap-2 justify-center">
                 {otp.map((d, i) => (
                   <input key={i} ref={(el) => { otpRefs.current[i] = el; }}
-                    type="text" maxLength={1} value={d}
+                    type="text" maxLength={1} value={d} disabled={otpLocked}
                     onChange={(e) => handleOtpInput(i, e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Backspace" && !d && i > 0) otpRefs.current[i - 1]?.focus(); }}
-                    className="w-11 h-12 text-center text-lg font-bold border border-border rounded-xl bg-input-background focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
+                    className="w-11 h-12 text-center text-lg font-bold border border-border rounded-xl bg-input-background focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all disabled:opacity-50"
                   />
                 ))}
               </div>
@@ -141,9 +157,9 @@ export function ResetPasswordPage() {
               </div>
             )}
 
-            <button onClick={handleSubmit} disabled={loading}
+            <button onClick={handleSubmit} disabled={loading || otpLocked}
               className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all disabled:opacity-70 flex items-center justify-center gap-2 mt-2">
-              {loading ? <><RefreshCw size={14} className="animate-spin" />Đang xử lý...</> : <>Đổi mật khẩu <ArrowRight size={14} /></>}
+              {loading ? <><RefreshCw size={14} className="animate-spin" />Đang xử lý...</> : otpLocked ? "Vui lòng gửi lại mã OTP mới" : <>Đổi mật khẩu <ArrowRight size={14} /></>}
             </button>
 
             <div className="flex items-center justify-between text-sm mt-6">

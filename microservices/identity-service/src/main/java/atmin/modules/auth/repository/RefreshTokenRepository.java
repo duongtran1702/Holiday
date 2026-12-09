@@ -114,4 +114,17 @@ public class RefreshTokenRepository {
             save(token);
         }
     }
+
+    /**
+     * Xóa hoàn toàn một Refresh Token khỏi Redis và gỡ khỏi Set hoạt động của user (dùng khi logout).
+     */
+    public void deleteByToken(String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        findByToken(token).ifPresent(tokenRedis ->
+                redisTemplate.opsForSet().remove(USER_SET_PREFIX + tokenRedis.getUsername(), token)
+        );
+        redisTemplate.delete(TOKEN_PREFIX + token);
+    }
 }

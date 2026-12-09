@@ -11,6 +11,9 @@ export function UserLoginPage() {
     password, setPassword,
     userError,
     userLoading,
+    isAccountLocked,
+    showForgotModal,
+    setShowForgotModal,
     handleUserLogin,
     googleLogin
   } = useUserLogin();
@@ -32,9 +35,9 @@ export function UserLoginPage() {
 
         <div className="space-y-4">
           <InputField label="Email" icon={Mail} type="email" placeholder="example@email.com" value={email} onChange={setEmail} required />
-          <InputField label="Mật khẩu" icon={Lock} type="password" placeholder="••••••••" value={password} onChange={setPassword} required />
+          <InputField label="Mật khẩu" icon={Lock} type="password" placeholder="••••••••" value={password} onChange={setPassword} disabled={isAccountLocked} required />
           <div className="flex justify-end mt-[-8px]">
-            <button type="button" onClick={() => navigate("/forgot-password")} className="text-xs font-semibold text-accent hover:underline">Quên mật khẩu?</button>
+            <button type="button" onClick={() => navigate("/forgot-password", { state: { email } })} className="text-xs font-semibold text-accent hover:underline">Quên mật khẩu?</button>
           </div>
 
           {userError && (
@@ -44,9 +47,9 @@ export function UserLoginPage() {
             </div>
           )}
 
-          <button onClick={handleUserLogin} disabled={userLoading}
+          <button onClick={handleUserLogin} disabled={userLoading || isAccountLocked}
             className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all disabled:opacity-70 flex items-center justify-center gap-2">
-            {userLoading ? <><RefreshCw size={14} className="animate-spin" />Đang kiểm tra...</> : <>Đăng nhập <ArrowRight size={14} /></>}
+            {userLoading ? <><RefreshCw size={14} className="animate-spin" />Đang kiểm tra...</> : isAccountLocked ? "Tài khoản tạm khóa — Vui lòng đặt lại mật khẩu" : <>Đăng nhập <ArrowRight size={14} /></>}
           </button>
 
           <div className="relative flex items-center gap-3 py-1">
@@ -66,6 +69,38 @@ export function UserLoginPage() {
           </p>
         </div>
       </div>
+
+      {showForgotModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4">
+            <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+              <AlertCircle size={24} />
+            </div>
+            <div className="text-center space-y-1.5">
+              <h3 className="text-lg font-bold text-foreground">Nhập sai mật khẩu quá 3 lần</h3>
+              <p className="text-sm text-muted-foreground">
+                Vì lý do bảo mật, bạn tạm thời không thể tiếp tục nhập mật khẩu cho tài khoản <span className="font-medium text-foreground">{email}</span>. Vui lòng khôi phục mật khẩu qua email.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => navigate("/forgot-password", { state: { email } })}
+                className="w-full bg-primary text-primary-foreground py-2.5 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all flex items-center justify-center gap-2"
+              >
+                Đến trang Quên mật khẩu <ArrowRight size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowForgotModal(false)}
+                className="w-full py-2 rounded-xl text-sm text-muted-foreground hover:bg-muted transition-colors"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AuthLayout>
   );
 }

@@ -12,11 +12,13 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Verify2FARequest {
-    
+
     @NotBlank(message = "Email không được để trống")
     @Email(message = "Email không đúng định dạng")
     private String email;
 
     @NotBlank(message = "Mã OTP không được để trống")
     private String otpCode;
+
+    private String challengeId;
 }

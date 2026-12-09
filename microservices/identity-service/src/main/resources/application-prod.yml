@@ -1,0 +1,13 @@
+# Production profile overrides for identity-service
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+jwt:
+  secret-key: ${JWT_SECRET_KEY}
+
+app:
+  cookie:
+    secure: ${COOKIE_SECURE:true}

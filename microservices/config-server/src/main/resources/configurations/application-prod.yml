@@ -1,0 +1,7 @@
+# Production profile shared configuration
+jwt:
+  secret-key: ${JWT_SECRET_KEY}
+
+app:
+  cookie:
+    secure: ${COOKIE_SECURE:true}

@@ -1,0 +1,5 @@
+﻿# Production profile overrides for media-service
+logging:
+  level:
+    atmin: INFO
+

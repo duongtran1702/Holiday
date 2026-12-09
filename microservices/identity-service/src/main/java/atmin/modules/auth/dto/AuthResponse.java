@@ -20,6 +20,7 @@ public class AuthResponse {
     private String refreshToken;
     private UserInfo user;
     private boolean require2fa;
+    private String challengeId;
 
     @Data
     @Builder

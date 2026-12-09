@@ -1,0 +1,4 @@
+# Development profile overrides for identity-service
+app:
+  cookie:
+    secure: false

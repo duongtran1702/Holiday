@@ -4,17 +4,21 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.mail.MailAuthenticationException;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class AuthEmailServiceImpl implements IAuthEmailService {
-    
+
+    private static final int MAX_RETRIES = 3;
+    private static final long INITIAL_BACKOFF_MS = 1000L;
+
     private final JavaMailSender mailSender;
 
     @Value("${spring.mail.from}")
@@ -31,79 +35,110 @@ public class AuthEmailServiceImpl implements IAuthEmailService {
     }
 
     @Override
-    public void sendResetPasswordEmail(String toEmail, String token) {
-        if (isDefaultConfig()) {
-            log.warn("BỎ QUA GỬI EMAIL: Chưa cấu hình MAIL_PASSWORD. Đang chạy trong môi trường Dev.");
-            return;
-        }
-        try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-
-            helper.setFrom(fromEmail, fromName);
-            helper.setTo(toEmail);
-            helper.setSubject("👗 Đặt lại mật khẩu tài khoản mua sắm của bạn");
-
-            String content = "<h3>Xin chào,</h3>"
-                    + "<p>Bạn đã yêu cầu đặt lại mật khẩu cho tài khoản mua sắm tại shop của chúng tôi bằng email này.</p>"
-                    + "<p>Vui lòng sử dụng mã bảo mật (Reset Token) dưới đây để thực hiện thay đổi mật khẩu của bạn:</p>"
-                    + "<p style='font-size: 18px; font-weight: bold; color: #1e88e5; background-color: #f5f5f5; padding: 10px; display: inline-block; border-radius: 4px;'>" + token + "</p>"
-                    + "<p>Mã bảo mật này sẽ <b>hết hạn trong 10 phút</b>.</p>"
-                    + "<p>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này để đảm bảo an toàn.</p>"
-                    + "<br/>"
-                    + "<p>Trân trọng,<br/>Đội ngũ Holiday Fashion</p>";
-
-            helper.setText(content, true);
-
-            log.info(">>> [RESET PASSWORD OTP] Mã đặt lại mật khẩu cho {}: {}", toEmail, token);
-            mailSender.send(message);
-            log.info("Reset password email successfully sent to {}", toEmail);
-
-        } catch (MailAuthenticationException e) {
-            log.error("Lỗi xác thực Email Server khi gửi link Reset Password: {}", e.getMessage());
-            throw new IllegalArgumentException("Cấu hình Email Server bị sai (Sai mật khẩu hoặc App Password). Vui lòng liên hệ Admin cấu hình lại application.properties.");
-        } catch (Exception e) {
-            log.error("Failed to send reset password email to {}: {}", toEmail, e.getMessage());
-            throw new IllegalArgumentException("Không thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.");
-        }
+    @Async
+    public void sendResetPasswordEmail(String toEmail, String token, Runnable onFailure) {
+        String content = "<h3>Xin chào,</h3>"
+                + "<p>Bạn đã yêu cầu đặt lại mật khẩu cho tài khoản mua sắm tại shop của chúng tôi bằng email này.</p>"
+                + "<p>Vui lòng sử dụng mã bảo mật (OTP) dưới đây để thực hiện thay đổi mật khẩu của bạn:</p>"
+                + "<p style='font-size: 24px; letter-spacing: 5px; font-weight: bold; color: #1e88e5; background-color: #f5f5f5; padding: 10px 20px; display: inline-block; border-radius: 4px;'>" + token + "</p>"
+                + "<p>Mã bảo mật này sẽ <b>hết hạn trong 10 phút</b>.</p>"
+                + "<p>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này để đảm bảo an toàn.</p>"
+                + "<br/>"
+                + "<p>Trân trọng,<br/>Đội ngũ Holiday Fashion</p>";
+        sendHtmlEmailWithRetry(toEmail, "👗 Đặt lại mật khẩu tài khoản mua sắm của bạn", content, "RESET PASSWORD OTP", token, onFailure);
     }
 
     @Override
-    public void send2FAEmail(String toEmail, String otpCode) {
+    @Async
+    public void send2FAEmail(String toEmail, String otpCode, Runnable onFailure) {
+        String content = "<h3>Xin chào,</h3>"
+                + "<p>Hệ thống vừa nhận được yêu cầu đăng nhập vào tài khoản quản trị của bạn.</p>"
+                + "<p>Vui lòng sử dụng mã bảo mật (OTP) dưới đây để hoàn tất bước đăng nhập:</p>"
+                + "<p style='font-size: 24px; letter-spacing: 5px; font-weight: bold; color: #1e88e5; background-color: #f5f5f5; padding: 10px 20px; display: inline-block; border-radius: 4px;'>" + otpCode + "</p>"
+                + "<p>Mã OTP này sẽ <b>hết hạn trong 3 phút</b>.</p>"
+                + "<p>Nếu bạn không thực hiện yêu cầu đăng nhập này, vui lòng báo cáo lại hoặc đổi mật khẩu ngay lập tức để đảm bảo an toàn.</p>"
+                + "<br/>"
+                + "<p>Trân trọng,<br/>Đội ngũ Holiday Fashion</p>";
+        sendHtmlEmailWithRetry(toEmail, "🔒 Mã xác thực đăng nhập (OTP)", content, "2FA OTP", otpCode, onFailure);
+    }
+
+    @Override
+    @Async
+    public void sendVerificationEmail(String toEmail, String otpCode, Runnable onFailure) {
+        String content = "<h3>Xin chào,</h3>"
+                + "<p>Cảm ơn bạn đã đăng ký tài khoản tại <b>Holiday Fashion</b>.</p>"
+                + "<p>Vui lòng nhập mã OTP dưới đây để xác minh địa chỉ email và kích hoạt tài khoản của bạn:</p>"
+                + "<p style='font-size: 24px; letter-spacing: 5px; font-weight: bold; color: #1e88e5; background-color: #f5f5f5; padding: 10px 20px; display: inline-block; border-radius: 4px;'>" + otpCode + "</p>"
+                + "<p>Mã xác minh này sẽ <b>hết hạn trong 10 phút</b>.</p>"
+                + "<p>Nếu bạn không thực hiện đăng ký này, vui lòng bỏ qua email.</p>"
+                + "<br/>"
+                + "<p>Trân trọng,<br/>Đội ngũ Holiday Fashion</p>";
+        sendHtmlEmailWithRetry(toEmail, "✉️ Xác minh email đăng ký tài khoản Holiday Fashion", content, "VERIFY EMAIL OTP", otpCode, onFailure);
+    }
+
+    private void sendHtmlEmailWithRetry(
+            String toEmail,
+            String subject,
+            String htmlContent,
+            String logTag,
+            String otpCode,
+            Runnable onFailure) {
         if (isDefaultConfig()) {
-            log.warn("BỎ QUA GỬI EMAIL: Chưa cấu hình MAIL_PASSWORD. Đang chạy trong môi trường Dev. Vui lòng xem OTP ở trên.");
+            log.warn("BỎ QUA GỬI EMAIL [{}]: Chưa cấu hình MAIL_PASSWORD. OTP cho {}: {}", logTag, toEmail, otpCode);
             return;
         }
-        try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(fromEmail, fromName);
-            helper.setTo(toEmail);
-            helper.setSubject("🔒 Mã xác thực đăng nhập (OTP)");
+        long backoffMs = INITIAL_BACKOFF_MS;
+        for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            String content = "<h3>Xin chào,</h3>"
-                    + "<p>Hệ thống vừa nhận được yêu cầu đăng nhập vào tài khoản quản trị của bạn.</p>"
-                    + "<p>Vui lòng sử dụng mã bảo mật (OTP) dưới đây để hoàn tất bước đăng nhập:</p>"
-                    + "<p style='font-size: 24px; letter-spacing: 5px; font-weight: bold; color: #1e88e5; background-color: #f5f5f5; padding: 10px 20px; display: inline-block; border-radius: 4px;'>" + otpCode + "</p>"
-                    + "<p>Mã OTP này sẽ <b>hết hạn trong 3 phút</b>.</p>"
-                    + "<p>Nếu bạn không thực hiện yêu cầu đăng nhập này, vui lòng báo cáo lại hoặc đổi mật khẩu ngay lập tức để đảm bảo an toàn.</p>"
-                    + "<br/>"
-                    + "<p>Trân trọng,<br/>Đội ngũ Holiday Fashion</p>";
+                helper.setFrom(fromEmail, fromName);
+                helper.setTo(toEmail);
+                helper.setSubject(subject);
+                helper.setText(htmlContent, true);
 
-            helper.setText(content, true);
-
-            log.info(">>> [2FA OTP] Mã xác thực đăng nhập cho {}: {}", toEmail, otpCode);
-            mailSender.send(message);
-            log.info("2FA OTP email successfully sent to {}", toEmail);
-
-        } catch (MailAuthenticationException e) {
-            log.error("Lỗi xác thực Email Server khi gửi mã OTP 2FA: {}", e.getMessage());
-            throw new IllegalArgumentException("Cấu hình Email Server bị sai (Sai mật khẩu ứng dụng). Vui lòng cấu hình lại MAIL_PASSWORD để có thể gửi mã OTP.");
-        } catch (Exception e) {
-            log.error("Failed to send 2FA OTP email to {}: {}", toEmail, e.getMessage());
-            throw new IllegalArgumentException("Máy chủ không thể gửi email OTP lúc này. Vui lòng kiểm tra lại kết nối mạng hoặc liên hệ Admin.");
+                log.info(">>> [{}] Gửi OTP cho {} (attempt {}/{})", logTag, toEmail, attempt, MAX_RETRIES);
+                mailSender.send(message);
+                log.info("{} email successfully sent to {}", logTag, toEmail);
+                return;
+            } catch (MailAuthenticationException e) {
+                log.error("Lỗi xác thực Email Server [{}]: {}", logTag, e.getMessage());
+                break; // Auth error is non-retryable
+            } catch (Exception e) {
+                boolean rateLimited = isResendRateLimitOrQuotaError(e);
+                log.warn("Gửi {} tới {} thất bại (lần {}/{}){}: {}",
+                        logTag, toEmail, attempt, MAX_RETRIES, rateLimited ? " [Resend 429/Quota]" : "", e.getMessage());
+                if (attempt < MAX_RETRIES) {
+                    try {
+                        Thread.sleep(backoffMs);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    backoffMs *= 2;
+                }
+            }
         }
+
+        log.error("Không thể gửi {} tới {} sau {} lần thử. Tiến hành hoàn tác cooldown/bộ đếm.", logTag, toEmail, MAX_RETRIES);
+        if (onFailure != null) {
+            try {
+                onFailure.run();
+            } catch (Exception rollbackEx) {
+                log.error("Lỗi khi hoàn tác trạng thái OTP sau khi gửi mail thất bại: {}", rollbackEx.getMessage());
+            }
+        }
+    }
+
+    private boolean isResendRateLimitOrQuotaError(Throwable ex) {
+        if (ex == null) return false;
+        String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
+        if (msg.contains("429") || msg.contains("rate limit") || msg.contains("quota") || msg.contains("too many")) {
+            return true;
+        }
+        return ex instanceof MailSendException && isResendRateLimitOrQuotaError(ex.getCause());
     }
 
     @Override

@@ -13,8 +13,14 @@ export const useUserLogin = () => {
     const [password, setPassword] = useState("");
     const [userError, setUserError] = useState("");
     const [userLoading, setUserLoading] = useState(false);
+    const [isAccountLocked, setIsAccountLocked] = useState(false);
+    const [showForgotModal, setShowForgotModal] = useState(false);
 
     const handleUserLogin = async () => {
+        if (isAccountLocked) {
+            setShowForgotModal(true);
+            return;
+        }
         setUserError("");
         if (!email.trim() || !password.trim()) {
             setUserError("Vui lòng nhập đầy đủ email và mật khẩu.");
@@ -41,8 +47,12 @@ export const useUserLogin = () => {
             else { navigate("/b2c"); }
         } catch (error: any) {
             const { message } = error.response?.data || {};
-            if (message) {
-                setUserError(message);
+            if (message && message.includes("ACCOUNT_LOCKED_3_ATTEMPTS")) {
+                setIsAccountLocked(true);
+                setShowForgotModal(true);
+                setUserError(message.replace("ACCOUNT_LOCKED_3_ATTEMPTS:", "").trim());
+            } else if (message) {
+                setUserError(message.replace("EMAIL_NOT_VERIFIED:", "").trim());
             } else {
                 setUserError("Email hoặc mật khẩu không chính xác.");
             }
@@ -82,10 +92,13 @@ export const useUserLogin = () => {
     });
 
     return {
-        email, setEmail,
+        email, setEmail: (val: string) => { setEmail(val); setIsAccountLocked(false); },
         password, setPassword,
         userError,
         userLoading,
+        isAccountLocked,
+        showForgotModal,
+        setShowForgotModal,
         handleUserLogin,
         googleLogin
     };

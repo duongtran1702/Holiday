@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { AlertCircle, Eye, EyeOff } from "lucide-react";
 
-export function InputField({ label, icon: Icon, type = "text", placeholder, value, onChange, required, error, hint, options }: {
+export function InputField({ label, icon: Icon, type = "text", placeholder, value, onChange, required, error, hint, options, disabled }: {
   label: string; icon?: React.ElementType; type?: string; placeholder?: string;
   value: string; onChange: (v: string) => void; required?: boolean; error?: string; hint?: string;
-  options?: string[];
+  options?: string[]; disabled?: boolean;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const isPassword = type === "password";
@@ -25,8 +25,8 @@ export function InputField({ label, icon: Icon, type = "text", placeholder, valu
           </select>
         ) : (
           <>
-            <input type={currentType} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-              className={`w-full text-sm py-2.5 rounded-lg border bg-input-background focus:outline-none focus:ring-2 transition-all ${Icon ? "pl-9" : "pl-3"} ${isPassword ? "pr-10" : "pr-3"} ${error ? "border-destructive focus:ring-destructive/20" : "border-border focus:ring-accent/25 focus:border-accent"}`} />
+            <input type={currentType} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} disabled={disabled}
+              className={`w-full text-sm py-2.5 rounded-lg border bg-input-background focus:outline-none focus:ring-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${Icon ? "pl-9" : "pl-3"} ${isPassword ? "pr-10" : "pr-3"} ${error ? "border-destructive focus:ring-destructive/20" : "border-border focus:ring-accent/25 focus:border-accent"}`} />
             {isPassword && (
               <button type="button" onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
