@@ -26,20 +26,20 @@
 ### Công việc chi tiết
 
 - **1.1. Hạ tầng MongoDB (`microservices/docker-compose.yml` & `config-server` / `.env.example`)**
-  - [x] Thêm service `mongodb` (kèm volume `mongo-data` và `healthcheck`) vào `microservices/docker-compose.yml`.
-  - [x] Cấu hình URI kết nối MongoDB riêng từng DB (`holiday_notification`, `holiday_chat`) qua biến môi trường.
+  - [X] Thêm service `mongodb` (kèm volume `mongo-data` và `healthcheck`) vào `microservices/docker-compose.yml`.
+  - [X] Cấu hình URI kết nối MongoDB riêng từng DB (`holiday_notification`, `holiday_chat`) qua biến môi trường.
 - **1.2. Chuyển `notification-service` sang MongoDB**
-  - [x] Đổi `spring-boot-starter-data-jpa` + `mysql-connector-j` sang `spring-boot-starter-data-mongodb`.
-  - [x] Chuyển entity `Notification` sang `@Document(collection = "notifications")`; đổi cột `metadata` (hiện đang lưu JSON string dạng `TEXT`) thành `Map<String, Object>` để truy vấn/index trực tiếp các thuộc tính con.
-  - [x] Tạo **TTL Index** trên `createdAt` (tự động xóa thông báo cũ sau 90 ngày).
-  - [x] Tạo **Compound Index** theo ESR Rule: `{ targetUserId: 1, isRead: 1, createdAt: -1 }` và `{ targetRole: 1, isRead: 1, createdAt: -1 }`.
+  - [X] Đổi `spring-boot-starter-data-jpa` + `mysql-connector-j` sang `spring-boot-starter-data-mongodb`.
+  - [X] Chuyển entity `Notification` sang `@Document(collection = "notifications")`; đổi cột `metadata` (hiện đang lưu JSON string dạng `TEXT`) thành `Map<String, Object>` để truy vấn/index trực tiếp các thuộc tính con.
+  - [X] Tạo **TTL Index** trên `createdAt` (tự động xóa thông báo cũ sau 90 ngày).
+  - [X] Tạo **Compound Index** theo ESR Rule: `{ targetUserId: 1, isRead: 1, createdAt: -1 }` và `{ targetRole: 1, isRead: 1, createdAt: -1 }`.
 - **1.3. Chuyển `chat-service` sang MongoDB**
-  - [x] Chuyển `Conversation` và `ChatMessage` sang MongoDB Document Model; nhúng (`embed`) thông tin tóm tắt tin nhắn cuối (`lastMessage`) vào `Conversation` để load danh sách hội thoại trong 1 query.
-  - [x] Đánh **Compound Index** `{ conversationId: 1, createdAt: -1 }` trên `chat_messages`.
-  - [x] Thay phân trang `OFFSET` bằng **Cursor-based Pagination** (`createdAt < cursor` / `_id < lastId`) để tốc độ cuộn lịch sử tin nhắn ổn định khi dữ liệu lớn.
-  - [x] Viết ít nhất 1 truy vấn bằng **Aggregation Pipeline** (thống kê số tin chưa đọc theo từng `conversationId`).
+  - [X] Chuyển `Conversation` và `ChatMessage` sang MongoDB Document Model; nhúng (`embed`) thông tin tóm tắt tin nhắn cuối (`lastMessage`) vào `Conversation` để load danh sách hội thoại trong 1 query.
+  - [X] Đánh **Compound Index** `{ conversationId: 1, createdAt: -1 }` trên `chat_messages`.
+  - [X] Thay phân trang `OFFSET` bằng **Cursor-based Pagination** (`createdAt < cursor` / `_id < lastId`) để tốc độ cuộn lịch sử tin nhắn ổn định khi dữ liệu lớn.
+  - [X] Viết ít nhất 1 truy vấn bằng **Aggregation Pipeline** (thống kê số tin chưa đọc theo từng `conversationId`).
 - **1.4. Tách Read Model cho `product-service` theo CQRS**
-  - [x] Thiết kế Document catalog hợp nhất (`products_catalog` trên MongoDB) thay cho 3 bảng `@ElementCollection` (`product_colors`, `product_sizes`, `product_stocks`) ở `Product`, đồng bộ từ MySQL sang MongoDB qua Kafka event (`AFTER_COMMIT`) để đọc danh sách/chi tiết sản phẩm trong 1 lookup.
+  - [X] Thiết kế Document catalog hợp nhất (`products_catalog` trên MongoDB) thay cho 3 bảng `@ElementCollection` (`product_colors`, `product_sizes`, `product_stocks`) ở `Product`, đồng bộ từ MySQL sang MongoDB qua Kafka event (`AFTER_COMMIT`) để đọc danh sách/chi tiết sản phẩm trong 1 lookup.
 
 ### Tiêu chí nghiệm thu (Definition of Done)
 
@@ -59,17 +59,17 @@
 ### Công việc chi tiết
 
 - **2.1. Gia cố Transactional Outbox (`order-service`)**
-  - [x] Sửa `OutboxEventPublisher`: chỉ chuyển `OutboxStatus.PUBLISHED` sau khi nhận ACK thành công từ `KafkaTemplate` (`.get()`), tránh mất event khi broker gián đoạn.
-  - [x] Bổ sung cơ chế chống đọc trùng khi chạy nhiều instance `order-service`: dùng `SELECT ... FOR UPDATE SKIP LOCKED`.
-  - [x] Đưa các lệnh phát sự kiện trong `OrderSagaOrchestrator` đi qua `OutboxService` thay vì gọi `kafkaTemplate.send(...)` trực tiếp trong `@Transactional`.
+  - [X] Sửa `OutboxEventPublisher`: chỉ chuyển `OutboxStatus.PUBLISHED` sau khi nhận ACK thành công từ `KafkaTemplate` (`.get()`), tránh mất event khi broker gián đoạn.
+  - [X] Bổ sung cơ chế chống đọc trùng khi chạy nhiều instance `order-service`: dùng `SELECT ... FOR UPDATE SKIP LOCKED`.
+  - [X] Đưa các lệnh phát sự kiện trong `OrderSagaOrchestrator` đi qua `OutboxService` thay vì gọi `kafkaTemplate.send(...)` trực tiếp trong `@Transactional`.
   - [ ] *(Nâng cao)* Thử nghiệm **CDC với Debezium** đọc MySQL binlog đẩy sang Kafka để thay thế polling `@Scheduled`.
 - **2.2. Idempotent Consumer & Dead Letter Topic (Kafka)**
-  - [x] Tạo cơ chế **Idempotent Consumer** (bảng `processed_events` với `INSERT IGNORE` nguyên tử dùng chung `BaseProcessedEvent`) cho `ProductSagaConsumer`, `PromotionSagaConsumer`, `OrderSagaOrchestrator`, `PaymentEventListener` (cộng check trùng ở `NotificationInternalApiImpl`).
-  - [x] Cấu hình `@RetryableTopic` + **Dead Letter Topic (DLT)** cho các Kafka listener nhằm tách riêng message lỗi không thể retry mãi.
+  - [X] Tạo cơ chế **Idempotent Consumer** (bảng `processed_events` với `INSERT IGNORE` nguyên tử dùng chung `BaseProcessedEvent`) cho `ProductSagaConsumer`, `PromotionSagaConsumer`, `OrderSagaOrchestrator`, `PaymentEventListener` (cộng check trùng ở `NotificationInternalApiImpl`).
+  - [X] Cấu hình `@RetryableTopic` + **Dead Letter Topic (DLT)** cho các Kafka listener nhằm tách riêng message lỗi không thể retry mãi.
 - **2.3. Chuẩn hóa luồng Checkout & Flash-Sale Concurrency**
-  - [x] Rà lại ranh giới giữa gọi đồng bộ và Saga bất đồng bộ trong `OrderServiceImpl.createOrder` + sửa lệch tên topic `voucher-failed-topic` ở `OrderSagaOrchestrator`.
-  - [x] Nâng cấp trừ tồn kho cạnh tranh cao sang **Atomic Conditional Update** (`UPDATE product_stocks ... WHERE quantity >= :qty`) kèm sắp xếp thứ tự `(productId, variant)` chống deadlock. *(Tùy chọn nâng cao: Redis Lua Script cho flash sale siêu lớn).*
-  - [x] Bổ sung **`Idempotency-Key` header** cho API tạo đơn hàng (`order-service`). *(Lưu ý: kiểm tra thêm race-condition webhook tại `payment-service` khi 2 webhook đến đồng thời).*
+  - [X] Rà lại ranh giới giữa gọi đồng bộ và Saga bất đồng bộ trong `OrderServiceImpl.createOrder` + sửa lệch tên topic `voucher-failed-topic` ở `OrderSagaOrchestrator`.
+  - [X] Nâng cấp trừ tồn kho cạnh tranh cao sang **Atomic Conditional Update** (`UPDATE product_stocks ... WHERE quantity >= :qty`) kèm sắp xếp thứ tự `(productId, variant)` chống deadlock. *(Tùy chọn nâng cao: Redis Lua Script cho flash sale siêu lớn).*
+  - [X] Bổ sung **`Idempotency-Key` header** cho API tạo đơn hàng (`order-service`). *(Lưu ý: kiểm tra thêm race-condition webhook tại `payment-service` khi 2 webhook đến đồng thời).*
 
 ### Tiêu chí nghiệm thu (Definition of Done)
 

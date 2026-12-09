@@ -6,9 +6,10 @@ spring:
     name: chat-service
   config:
     import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888/}"
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://${MONGO_HOST:localhost}:${MONGO_PORT:27017}/holiday_chat}
   data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://${MONGO_HOST:localhost}:${MONGO_PORT:27017}/holiday_chat}
       auto-index-creation: true
 
 jwt:

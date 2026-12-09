@@ -29,7 +29,7 @@ public interface UserClient extends UserInternalApi {
     List<UserDto> getUsersByIds(@RequestBody List<String> ids);
 
     @Override
-    @GetMapping({"", "/all"})
+    @GetMapping("/all")
     List<UserDto> getAllUsers();
 
     @Override

@@ -20,6 +20,7 @@ services:
       - "3306:3306"
     environment:
       MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_HOST: "%"
       MYSQL_DATABASE: holiday_identity
       TZ: Asia/Ho_Chi_Minh
     volumes:

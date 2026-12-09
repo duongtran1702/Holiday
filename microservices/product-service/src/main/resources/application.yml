@@ -18,9 +18,10 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://${MONGO_HOST:localhost}:${MONGO_PORT:27017}/holiday_product_read}
   data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://${MONGO_HOST:localhost}:${MONGO_PORT:27017}/holiday_product_read}
       auto-index-creation: true
   kafka:
     consumer:
