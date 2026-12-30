@@ -6,7 +6,7 @@ import { useOrderHistory } from "../hooks/useOrderHistory";
 import { Button } from "../../../core/components/ui/forms/Button";
 import { StatusBadge } from "../../../core/components/common/StatusBadge";
 import { ReturnRequestModal } from "../../aftersales/components/ReturnRequestModal";
-import { fmt } from "../../../core/utils/format";
+import { fmt, formatVariantLabel } from "../../../core/utils/format";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,8 +43,9 @@ export function OrderHistoryPage() {
       order.status === "COMPLETED" ||
       order.shippingStatus === "DELIVERED";
     if (!isDelivered) return false;
-    const refDate = order.deliveredAt ? new Date(order.deliveredAt) : new Date(order.createdAt);
-    const diffDays = (Date.now() - refDate.getTime()) / (1000 * 60 * 60 * 24);
+    const refStr = order.deliveredAt || order.updatedAt || order.createdAt;
+    if (!refStr) return false;
+    const diffDays = (Date.now() - new Date(refStr).getTime()) / (1000 * 60 * 60 * 24);
     return diffDays <= 7;
   };
 
@@ -255,8 +256,7 @@ export function OrderHistoryPage() {
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm truncate">{item.productName}</p>
                         <p className="text-xs text-muted-foreground">
-                          Size {item.selectedSize || "—"}
-                          {item.selectedColor ? ` · Màu ${item.selectedColor}` : ""} · SL: {item.quantity}
+                          {formatVariantLabel(item.selectedSize, item.selectedColor)} · SL: {item.quantity}
                         </p>
                       </div>
                       <span className="font-mono font-semibold text-xs whitespace-nowrap">

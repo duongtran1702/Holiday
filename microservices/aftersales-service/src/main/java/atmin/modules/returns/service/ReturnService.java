@@ -11,6 +11,7 @@ import atmin.common.event.AftersalesEvents.ReturnedLineItem;
 import atmin.modules.aftersales.api.ReturnBasisDto;
 import atmin.modules.aftersales.api.ReturnBasisDto.OrderLineBasis;
 import atmin.modules.order.entity.OrderStatus;
+import atmin.modules.order.entity.ShippingStatus;
 import atmin.modules.returns.dto.CreateReturnRequest;
 import atmin.modules.returns.dto.ReturnResponse;
 import atmin.modules.returns.entity.ItemCondition;
@@ -38,6 +39,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -65,10 +67,14 @@ public class ReturnService {
         if (basis == null) {
             throw new IllegalStateException("SERVICE_UNAVAILABLE: Không thể kết nối dịch vụ đơn hàng");
         }
-        if (basis.getOrderStatus() != OrderStatus.DELIVERED
-                && basis.getOrderStatus() != OrderStatus.COMPLETED
-                && basis.getOrderStatus() != OrderStatus.PAID) {
-            throw new IllegalArgumentException("Chỉ hỗ trợ đổi trả với đơn hàng đã giao hoặc đã hoàn tất");
+        boolean delivered = basis.getOrderStatus() == OrderStatus.DELIVERED
+                || basis.getOrderStatus() == OrderStatus.COMPLETED
+                || basis.getShippingStatus() == ShippingStatus.DELIVERED;
+        if (!delivered) {
+            throw new IllegalArgumentException(
+                    basis.getOrderStatus() == OrderStatus.PAID
+                            ? "Đơn hàng đã thanh toán nhưng chưa giao thành công; vui lòng hủy đơn hoặc liên hệ hỗ trợ hoàn tiền"
+                            : "Chỉ hỗ trợ đổi trả với đơn hàng đã giao hoặc đã hoàn tất");
         }
         if (basis.getDeliveredAt() != null
                 && basis.getDeliveredAt().plusDays(RETURN_WINDOW_DAYS).isBefore(LocalDateTime.now())) {
@@ -77,6 +83,20 @@ public class ReturnService {
 
         Map<String, OrderLineBasis> basisMap = basis.getItems().stream()
                 .collect(Collectors.toMap(OrderLineBasis::getOrderItemId, i -> i));
+
+        // Gộp trùng orderItemId nếu client gửi nhiều dòng cùng sản phẩm trong đơn
+        Map<String, Integer> requestedQuantities = new LinkedHashMap<>();
+        if (request.getItems() != null) {
+            for (CreateReturnRequest.ReturnLineDto line : request.getItems()) {
+                if (line.getOrderItemId() == null || line.getQuantity() == null || line.getQuantity() <= 0) {
+                    throw new IllegalArgumentException("Số lượng sản phẩm đổi trả phải lớn hơn 0");
+                }
+                requestedQuantities.merge(line.getOrderItemId(), line.getQuantity(), Integer::sum);
+            }
+        }
+        if (requestedQuantities.isEmpty()) {
+            throw new IllegalArgumentException("Vui lòng chọn ít nhất 1 sản phẩm để đổi trả");
+        }
 
         BigDecimal orderSubtotal = resolveOrderSubtotal(basis);
         BigDecimal orderDiscount = basis.getDiscountAmount() != null
@@ -90,10 +110,12 @@ public class ReturnService {
         BigDecimal totalRefund = BigDecimal.ZERO;
         List<ReturnItem> itemsToSave = new ArrayList<>();
 
-        for (CreateReturnRequest.ReturnLineDto line : request.getItems()) {
-            OrderLineBasis orig = basisMap.get(line.getOrderItemId());
+        for (Map.Entry<String, Integer> entry : requestedQuantities.entrySet()) {
+            String orderItemId = entry.getKey();
+            int qty = entry.getValue();
+            OrderLineBasis orig = basisMap.get(orderItemId);
             if (orig == null) {
-                throw new IllegalArgumentException("Sản phẩm không thuộc đơn hàng này: " + line.getOrderItemId());
+                throw new IllegalArgumentException("Sản phẩm không thuộc đơn hàng này: " + orderItemId);
             }
             if (!quotaRepository.existsById(orig.getOrderItemId())) {
                 quotaRepository.saveAndFlush(ReturnItemQuota.builder()
@@ -102,13 +124,13 @@ public class ReturnService {
                         .returnedQuantity(0)
                         .build());
             }
-            int updated = quotaRepository.tryReserveReturnQuota(orig.getOrderItemId(), line.getQuantity());
+            int updated = quotaRepository.tryReserveReturnQuota(orig.getOrderItemId(), qty);
             if (updated == 0) {
                 throw new IllegalArgumentException("RETURN_QUANTITY_EXCEEDED: Số lượng trả vượt quá số lượng đã mua");
             }
 
             BigDecimal unitPrice = orig.getUnitPrice() != null ? orig.getUnitPrice() : BigDecimal.ZERO;
-            BigDecimal lineGross = unitPrice.multiply(BigDecimal.valueOf(line.getQuantity()));
+            BigDecimal lineGross = unitPrice.multiply(BigDecimal.valueOf(qty));
             BigDecimal discountShare = calculateProportionalShare(lineGross, orderSubtotal, orderDiscount);
             BigDecimal lineNet = lineGross.subtract(discountShare).max(BigDecimal.ZERO);
 
@@ -124,7 +146,7 @@ public class ReturnService {
                     .selectedColor(orig.getSelectedColor())
                     .unitPrice(unitPrice)
                     .discountShare(discountShare)
-                    .quantity(line.getQuantity())
+                    .quantity(qty)
                     .build());
         }
 
@@ -162,21 +184,17 @@ public class ReturnService {
         outboxPublisher.recordAftersalesEvent(savedReq.getId(), "RETURN_REQUESTED",
                 new ReturnRequestedEvent(savedReq.getId(), savedReq.getOrderId(), userId, savedReq.getReasonCode().name()));
 
-        return ReturnResponse.from(savedReq, savedItems, cryptoService.mask(savedReq.getRefundBankInfo()));
+        return toResponse(savedReq, savedItems);
     }
 
     @Transactional(readOnly = true)
     public Page<ReturnResponse> getMyReturns(String userId, Pageable pageable) {
-        return returnRequestRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
-                .map(r -> ReturnResponse.from(r, returnItemRepository.findByReturnRequestId(r.getId()),
-                        cryptoService.mask(r.getRefundBankInfo())));
+        return buildPagedResponses(returnRequestRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable));
     }
 
     @Transactional(readOnly = true)
     public Page<ReturnResponse> getAllReturns(Pageable pageable) {
-        return returnRequestRepository.findAllByOrderByCreatedAtDesc(pageable)
-                .map(r -> ReturnResponse.from(r, returnItemRepository.findByReturnRequestId(r.getId()),
-                        cryptoService.mask(r.getRefundBankInfo())));
+        return buildPagedResponses(returnRequestRepository.findAllByOrderByCreatedAtDesc(pageable));
     }
 
     @Transactional
@@ -193,8 +211,7 @@ public class ReturnService {
                 new ReturnStatusChangedEvent(req.getId(), req.getOrderId(), req.getUserId(), "REQUESTED", "APPROVED"));
         outboxPublisher.recordAuditEvent(staffId, "RETURN_APPROVED", "RETURN_REQUEST", req.getId(),
                 "Duyệt yêu cầu đổi trả cho đơn hàng #" + req.getOrderCode());
-        return ReturnResponse.from(req, returnItemRepository.findByReturnRequestId(req.getId()),
-                cryptoService.mask(req.getRefundBankInfo()));
+        return toResponse(req, returnItemRepository.findByReturnRequestId(req.getId()));
     }
 
     @Transactional
@@ -217,7 +234,7 @@ public class ReturnService {
                 new ReturnStatusChangedEvent(req.getId(), req.getOrderId(), req.getUserId(), "REQUESTED", "REJECTED"));
         outboxPublisher.recordAuditEvent(staffId, "RETURN_REJECTED", "RETURN_REQUEST", req.getId(),
                 "Từ chối yêu cầu đổi trả đơn hàng #" + req.getOrderCode() + ": " + reason);
-        return ReturnResponse.from(req, items, cryptoService.mask(req.getRefundBankInfo()));
+        return toResponse(req, items);
     }
 
     @Transactional
@@ -251,7 +268,7 @@ public class ReturnService {
         outboxPublisher.recordAuditEvent(staffId, "RETURN_RECEIVED", "RETURN_REQUEST", req.getId(),
                 "Xác nhận đã nhận hàng trả đơn #" + req.getOrderCode() + " (" + finalCondition + ")");
 
-        return ReturnResponse.from(req, items, cryptoService.mask(req.getRefundBankInfo()));
+        return toResponse(req, items);
     }
 
     @Transactional
@@ -361,6 +378,19 @@ public class ReturnService {
         }
         BigDecimal share = totalPool.multiply(part).divide(whole, 0, RoundingMode.HALF_UP);
         return share.min(part).max(BigDecimal.ZERO);
+    }
+
+    private Page<ReturnResponse> buildPagedResponses(Page<ReturnRequest> page) {
+        List<String> requestIds = page.getContent().stream().map(ReturnRequest::getId).toList();
+        Map<String, List<ReturnItem>> itemsByRequestId = requestIds.isEmpty()
+                ? Map.of()
+                : returnItemRepository.findByReturnRequestIdIn(requestIds).stream()
+                        .collect(Collectors.groupingBy(ReturnItem::getReturnRequestId));
+        return page.map(r -> toResponse(r, itemsByRequestId.getOrDefault(r.getId(), List.of())));
+    }
+
+    private ReturnResponse toResponse(ReturnRequest req, List<ReturnItem> items) {
+        return ReturnResponse.from(req, items, cryptoService.mask(req.getRefundBankInfo()));
     }
 
     private ReturnRequest findOrThrow(String id) {

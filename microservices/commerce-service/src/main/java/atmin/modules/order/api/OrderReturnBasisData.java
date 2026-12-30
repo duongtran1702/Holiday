@@ -1,6 +1,7 @@
 package atmin.modules.order.api;
 
 import atmin.modules.order.entity.OrderStatus;
+import atmin.modules.order.entity.ShippingStatus;
 import atmin.modules.payment.entity.PaymentMethod;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,6 +21,7 @@ public class OrderReturnBasisData {
     private Long orderCode;
     private String userId;
     private OrderStatus orderStatus;
+    private ShippingStatus shippingStatus;
     private PaymentMethod paymentMethod;
     private BigDecimal subtotal;
     private BigDecimal discountAmount;

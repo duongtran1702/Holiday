@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { X, Upload, Loader2, RotateCcw, ImagePlus, Trash2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { getImageUrl } from "../../../core/utils/callApi";
-import { fmt } from "../../../core/utils/format";
+import { fmt, formatVariantLabel } from "../../../core/utils/format";
 import { productService } from "../../products/services/productService";
 import {
   aftersalesApi,
@@ -148,8 +148,7 @@ export function ReturnRequestModal({ order, onClose, onSuccess }: ReturnRequestM
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold truncate">{item.productName}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Size {item.selectedSize || "—"}
-                        {item.selectedColor ? ` · Màu ${item.selectedColor}` : ""} · Đơn giá {fmt(item.price)}
+                        {formatVariantLabel(item.selectedSize, item.selectedColor)} · Đơn giá {fmt(item.price)}
                       </p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">Đã mua: {maxQty}</p>
                     </div>

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, RotateCcw, Loader2, Package, Banknote, Image as ImageIcon } from "lucide-react";
 import { StatusBadge } from "../../../core/components/common/StatusBadge";
 import { PageControls } from "../../../core/components/common/PageControls";
-import { fmt } from "../../../core/utils/format";
+import { fmt, formatVariantLabel } from "../../../core/utils/format";
 import { getImageUrl } from "../../../core/utils/callApi";
 import { aftersalesApi, RETURN_REASON_LABELS } from "../services/aftersales.api";
 
@@ -111,8 +111,7 @@ export function MyReturnsPage() {
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{item.productName}</p>
                         <p className="text-xs text-muted-foreground">
-                          Size {item.selectedSize || "—"}
-                          {item.selectedColor ? ` · Màu ${item.selectedColor}` : ""} · SL: {item.quantity}
+                          {formatVariantLabel(item.selectedSize, item.selectedColor)} · SL: {item.quantity}
                         </p>
                       </div>
                       <span className="text-xs font-mono font-semibold shrink-0">{fmt(item.unitPrice)}</span>

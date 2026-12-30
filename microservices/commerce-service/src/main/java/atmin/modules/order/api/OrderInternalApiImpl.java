@@ -54,6 +54,7 @@ public class OrderInternalApiImpl implements OrderInternalApi, OrderReportingApi
                 .orderCode(order.getOrderCode())
                 .userId(order.getUserId())
                 .orderStatus(order.getStatus())
+                .shippingStatus(order.getShippingStatus())
                 .paymentMethod(order.getPaymentMethod())
                 .subtotal(order.getSubtotal())
                 .discountAmount(order.getDiscountAmount())

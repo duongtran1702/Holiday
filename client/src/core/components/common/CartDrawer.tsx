@@ -1,8 +1,22 @@
 import { useState, useEffect } from "react";
 import { ShoppingCart, X, Plus, Minus, ArrowRight } from "lucide-react";
-import { fmt } from "../../utils/format";
+import { toast } from "sonner";
+import { fmt, formatVariantLabel } from "../../utils/format";
+import { CartItem } from "../../types";
 
-export function CartDrawer({ cart, setCart, onClose, onCheckout }: Readonly<{ cart: any[]; setCart: (c: any[]) => void; onClose: () => void; onCheckout?: () => void; }>) {
+export function CartDrawer({
+  cart,
+  setCart,
+  onClose,
+  onCheckout,
+  getMaxStock,
+}: Readonly<{
+  cart: CartItem[];
+  setCart: (c: CartItem[]) => void;
+  onClose: () => void;
+  onCheckout?: () => void;
+  getMaxStock?: (item: CartItem) => number | undefined;
+}>) {
   const [isClosing, setIsClosing] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -46,7 +60,10 @@ export function CartDrawer({ cart, setCart, onClose, onCheckout }: Readonly<{ ca
             </div>
           ) : (
             <div className="space-y-5">
-              {cart.map((item, idx) => (
+              {cart.map((item, idx) => {
+                const maxStock = getMaxStock?.(item) ?? item.maxStock;
+                const atStockLimit = typeof maxStock === "number" && maxStock >= 0 && item.qty >= maxStock;
+                return (
                 <div key={idx} className="flex gap-3">
                   <div className="w-20 h-24 bg-muted/40 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center border border-border/40 relative group">
                     {item.image ? (
@@ -60,20 +77,35 @@ export function CartDrawer({ cart, setCart, onClose, onCheckout }: Readonly<{ ca
                   <div className="flex-1 min-w-0 flex flex-col">
                     <p className="text-sm font-medium leading-tight line-clamp-2 pr-4">{item.name}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {item.color ? `Màu ${item.color} · Size ${item.size || "—"}` : `Size ${item.size || "—"}`}
+                      {formatVariantLabel(item.size, item.color)}
+                      {typeof maxStock === "number" && maxStock > 0 ? ` · Còn ${maxStock}` : ""}
                     </p>
 
                     <div className="mt-auto flex items-center justify-between pt-3">
                       <div className="flex items-center gap-1.5 bg-muted/50 rounded-full p-0.5 border border-border/40">
                         <button onClick={() => setCart(cart.map((i, n) => n === idx ? { ...i, qty: Math.max(1, i.qty - 1) } : i))} className="w-6 h-6 flex items-center justify-center rounded-full bg-white text-muted-foreground hover:text-foreground shadow-sm transition-colors"><Minus size={12} strokeWidth={2.5} /></button>
                         <span className="text-xs font-medium w-4 text-center">{item.qty}</span>
-                        <button onClick={() => setCart(cart.map((i, n) => n === idx ? { ...i, qty: i.qty + 1 } : i))} className="w-6 h-6 flex items-center justify-center rounded-full bg-white text-muted-foreground hover:text-foreground shadow-sm transition-colors"><Plus size={12} strokeWidth={2.5} /></button>
+                        <button
+                          onClick={() => {
+                            if (atStockLimit) {
+                              toast.warning(`Size ${item.size || "này"} chỉ còn tối đa ${maxStock} sản phẩm`);
+                              return;
+                            }
+                            setCart(cart.map((i, n) => n === idx ? { ...i, qty: i.qty + 1 } : i));
+                          }}
+                          disabled={atStockLimit}
+                          title={atStockLimit ? `Tối đa ${maxStock} sản phẩm trong kho` : "Tăng số lượng"}
+                          className="w-6 h-6 flex items-center justify-center rounded-full bg-white text-muted-foreground hover:text-foreground shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Plus size={12} strokeWidth={2.5} />
+                        </button>
                       </div>
                       <p className="text-sm font-bold text-accent">{fmt(item.price * item.qty)}</p>
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

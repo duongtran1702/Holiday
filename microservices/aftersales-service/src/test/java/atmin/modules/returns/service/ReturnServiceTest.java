@@ -6,6 +6,7 @@ import atmin.aftersales.infrastructure.AftersalesOutboxPublisher;
 import atmin.modules.aftersales.api.ReturnBasisDto;
 import atmin.modules.aftersales.api.ReturnBasisDto.OrderLineBasis;
 import atmin.modules.order.entity.OrderStatus;
+import atmin.modules.order.entity.ShippingStatus;
 import atmin.modules.payment.entity.PaymentMethod;
 import atmin.modules.returns.dto.CreateReturnRequest;
 import atmin.modules.returns.dto.CreateReturnRequest.ReturnLineDto;
@@ -181,5 +182,48 @@ class ReturnServiceTest {
                 new RuntimeException("No fallback available.", FeignException.errorStatus("CommerceClient#getReturnBasis", notFoundResp)));
         req.setOrderId("o3");
         assertThrows(ResourceNotFoundException.class, () -> service.createReturn("u-3", req));
+    }
+
+    @Test
+    void createReturnRejectsUnshippedPaidOrderAndGetMyReturnsAvoidsNPlusOne() {
+        ReturnRequestRepository reqRepo = mock(ReturnRequestRepository.class);
+        ReturnItemRepository itemRepo = mock(ReturnItemRepository.class);
+        CommerceClient commerceClient = mock(CommerceClient.class);
+        ReturnService service = new ReturnService(
+                reqRepo, itemRepo, mock(ReturnItemQuotaRepository.class),
+                commerceClient, mock(AftersalesOutboxPublisher.class), new AesGcmCryptoService("k"));
+
+        when(commerceClient.getReturnBasis("ord-paid", "u-1")).thenReturn(ReturnBasisDto.builder()
+                .orderId("ord-paid")
+                .orderStatus(OrderStatus.PAID)
+                .shippingStatus(ShippingStatus.NOT_SHIPPED)
+                .items(List.of())
+                .build());
+
+        CreateReturnRequest req = new CreateReturnRequest();
+        req.setOrderId("ord-paid");
+        req.setReasonCode(ReturnReasonCode.SIZE_TOO_SMALL);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.createReturn("u-1", req));
+        assertTrue(ex.getMessage().contains("chưa giao thành công"));
+
+        ReturnRequest r1 = ReturnRequest.builder().id("ret-1").orderCode(101L).userId("u-1")
+                .status(ReturnStatus.REQUESTED).reasonCode(ReturnReasonCode.SIZE_TOO_SMALL).build();
+        ReturnRequest r2 = ReturnRequest.builder().id("ret-2").orderCode(102L).userId("u-1")
+                .status(ReturnStatus.APPROVED).reasonCode(ReturnReasonCode.DEFECTIVE).build();
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 12);
+        when(reqRepo.findByUserIdOrderByCreatedAtDesc("u-1", pageable))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(r1, r2)));
+        when(itemRepo.findByReturnRequestIdIn(List.of("ret-1", "ret-2")))
+                .thenReturn(List.of(
+                        ReturnItem.builder().id("ri-1").returnRequestId("ret-1").productName("Polo").quantity(1).build(),
+                        ReturnItem.builder().id("ri-2").returnRequestId("ret-2").productName("Shirt").quantity(2).build()));
+
+        var page = service.getMyReturns("u-1", pageable);
+        assertEquals(2, page.getTotalElements());
+        assertEquals(1, page.getContent().get(0).getItems().size());
+        assertEquals(2, page.getContent().get(1).getItems().getFirst().getQuantity());
+        verify(itemRepo, times(1)).findByReturnRequestIdIn(List.of("ret-1", "ret-2"));
+        verify(itemRepo, never()).findByReturnRequestId(anyString());
     }
 }

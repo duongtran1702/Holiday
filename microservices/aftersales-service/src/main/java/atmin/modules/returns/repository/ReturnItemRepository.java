@@ -13,6 +13,8 @@ import java.util.List;
 public interface ReturnItemRepository extends JpaRepository<ReturnItem, String> {
     List<ReturnItem> findByReturnRequestId(String returnRequestId);
 
+    List<ReturnItem> findByReturnRequestIdIn(List<String> returnRequestIds);
+
     @Query("""
             SELECT ri.selectedSize, rr.reasonCode, SUM(ri.quantity)
             FROM ReturnItem ri JOIN ReturnRequest rr ON ri.returnRequestId = rr.id

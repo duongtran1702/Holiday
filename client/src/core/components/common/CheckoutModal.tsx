@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { X, CreditCard, Banknote, MapPin, Phone, Ticket } from "lucide-react";
+import { X, CreditCard, Banknote, MapPin, Phone, Ticket, ShoppingBag } from "lucide-react";
 import { useSelector } from "react-redux";
 import { RootState } from "../../store/store";
 import { orderApi, CreateOrderRequest } from "../../../features/orders/services/order.api";
+import { fmt, formatVariantLabel } from "../../utils/format";
 import { toast } from "sonner";
 import {
   promotionService,
@@ -327,6 +328,27 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
                 Đã áp dụng mã {appliedVoucher.code} (Giảm {discountAmount.toLocaleString("vi-VN")} đ)
               </p>
             )}
+          </div>
+
+          {/* Tóm tắt sản phẩm đặt mua */}
+          <div>
+            <h3 className="text-sm font-semibold mb-2.5 flex items-center gap-2 border-b pb-2">
+              <ShoppingBag size={16} className="text-accent" />
+              Sản phẩm đặt mua ({cart.reduce((sum, item) => sum + (item.qty || 1), 0)})
+            </h3>
+            <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
+              {cart.map((item, idx) => (
+                <div key={`${item.productId}-${item.size}-${idx}`} className="flex items-center justify-between gap-2 text-xs py-1">
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{item.name}</p>
+                    <p className="text-muted-foreground">
+                      {formatVariantLabel(item.size, item.selectedColor || item.color)} × {item.qty || 1}
+                    </p>
+                  </div>
+                  <span className="font-mono font-semibold shrink-0">{fmt(item.price * (item.qty || 1))}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Tổng tiền */}

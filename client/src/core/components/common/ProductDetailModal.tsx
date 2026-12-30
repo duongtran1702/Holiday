@@ -87,6 +87,7 @@ export function ProductDetailModal({
       color: "",
       size: selSize,
       qty,
+      maxStock: inStock,
     });
     onClose();
   };

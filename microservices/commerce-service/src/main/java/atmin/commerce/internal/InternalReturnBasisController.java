@@ -25,6 +25,7 @@ public class InternalReturnBasisController {
                 .orderCode(basis.getOrderCode())
                 .userId(basis.getUserId())
                 .orderStatus(basis.getOrderStatus())
+                .shippingStatus(basis.getShippingStatus())
                 .paymentMethod(basis.getPaymentMethod())
                 .subtotal(basis.getSubtotal())
                 .discountAmount(basis.getDiscountAmount())

@@ -67,4 +67,5 @@ export interface CartItem {
     color: string;
     size: string;
     qty: number;
+    maxStock?: number;
 }

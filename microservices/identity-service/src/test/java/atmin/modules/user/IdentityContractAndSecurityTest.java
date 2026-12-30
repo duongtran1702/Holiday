@@ -16,7 +16,7 @@ import atmin.modules.user.entity.User;
 import atmin.modules.user.kafka.AuditLogConsumer;
 import atmin.modules.user.repository.UserRepository;
 import atmin.modules.user.service.AuditLogService;
-import atmin.modules.user.service.UserServiceImpl;
+import atmin.modules.user.service.UserService;
 import atmin.shared.client.user.IdentityStatsClient;
 import atmin.shared.client.user.UserClient;
 import feign.RequestTemplate;
@@ -98,7 +98,7 @@ class IdentityContractAndSecurityTest {
 
         UserRepository userRepo = mock(UserRepository.class);
         MediaClient mediaClient = mock(MediaClient.class);
-        UserServiceImpl userService = new UserServiceImpl(userRepo, mediaClient);
+        UserService userService = new UserService(userRepo, mediaClient);
 
         User user = User.builder().id("u-1").email("a@holiday.com").fullName("An").build();
         when(userRepo.findByEmailAndDeletedAtIsNull("a@holiday.com")).thenReturn(Optional.of(user));

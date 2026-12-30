@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { getProductCategories, productService, ProductDto, STANDARD_CATEGORIES } from "../services/productService";
+import { toast } from "sonner";
+import { getProductCategories, getVariantStock, productService, ProductDto, STANDARD_CATEGORIES } from "../services/productService";
 import { CartItem } from "../../../core/types";
 import { readStoredCart, writeStoredCart } from "../../wishlist";
 
@@ -75,7 +76,16 @@ export const useB2CPortal = () => {
 
   const filtered = products;
 
+  const resolveCartItemMaxStock = (item: Pick<CartItem, "productId" | "size" | "maxStock">): number | undefined => {
+    const product = products.find((p) => p.id === item.productId);
+    if (product) {
+      return getVariantStock(product, item.size);
+    }
+    return item.maxStock;
+  };
+
   const addToCart = (item: CartItem) => {
+    const stockLimit = resolveCartItemMaxStock(item);
     setCart((prev) => {
       const idx = prev.findIndex(
         (i) =>
@@ -83,8 +93,22 @@ export const useB2CPortal = () => {
           i.size === item.size &&
           (i.color || "") === (item.color || "")
       );
-      if (idx >= 0) return prev.map((i, n) => (n === idx ? { ...i, qty: i.qty + item.qty } : i));
-      return [...prev, item];
+      if (idx >= 0) {
+        const currentQty = prev[idx].qty;
+        const targetQty = currentQty + item.qty;
+        if (typeof stockLimit === "number" && stockLimit >= 0 && targetQty > stockLimit) {
+          toast.warning(`Size ${item.size || "này"} chỉ còn tối đa ${stockLimit} sản phẩm trong kho`);
+          return prev.map((i, n) =>
+            n === idx ? { ...i, qty: Math.max(1, stockLimit), maxStock: stockLimit } : i
+          );
+        }
+        return prev.map((i, n) =>
+          n === idx ? { ...i, qty: targetQty, maxStock: stockLimit ?? i.maxStock } : i
+        );
+      }
+      const clampedQty =
+        typeof stockLimit === "number" && stockLimit > 0 ? Math.min(item.qty, stockLimit) : item.qty;
+      return [...prev, { ...item, qty: clampedQty, maxStock: stockLimit ?? item.maxStock }];
     });
     setCartOpen(true);
   };
@@ -115,6 +139,7 @@ export const useB2CPortal = () => {
     categories,
     filtered,
     addToCart,
+    resolveCartItemMaxStock,
     cartCount,
     loadMore,
     hasMore,

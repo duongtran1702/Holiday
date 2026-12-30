@@ -68,6 +68,7 @@ export function B2CPortal() {
     categories,
     filtered,
     addToCart,
+    resolveCartItemMaxStock,
     cartCount,
     hasMore,
     loadMore,
@@ -405,7 +406,13 @@ export function B2CPortal() {
       </section>
 
       {cartOpen && (
-        <CartDrawer cart={cart} setCart={setCart} onClose={() => setCartOpen(false)} onCheckout={handleCheckoutClick} />
+        <CartDrawer
+          cart={cart}
+          setCart={setCart}
+          onClose={() => setCartOpen(false)}
+          onCheckout={handleCheckoutClick}
+          getMaxStock={resolveCartItemMaxStock}
+        />
       )}
       {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} />}
       {checkoutOpen && (
