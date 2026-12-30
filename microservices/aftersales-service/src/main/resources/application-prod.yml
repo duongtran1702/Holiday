@@ -1,0 +1,11 @@
+# Production profile overrides for aftersales-service
+spring:
+  flyway:
+    baseline-on-migrate: false
+
+jwt:
+  secret-key: ${JWT_SECRET_KEY}
+
+logging:
+  level:
+    atmin: INFO

@@ -36,6 +36,7 @@ public class AuthResponse {
         private String role;
         private String status;
         private String authProvider;
+        private Boolean mustChangePassword;
         private List<String> permissions;
 
         public static UserInfo fromUser(User user) {
@@ -53,6 +54,13 @@ public class AuthResponse {
                     }
                 });
             }
+            if (user.getDirectPermissions() != null) {
+                user.getDirectPermissions().forEach(p -> {
+                    if (!permissionsList.contains(p.getName())) {
+                        permissionsList.add(p.getName());
+                    }
+                });
+            }
 
             return UserInfo.builder()
                     .id(user.getId())
@@ -64,6 +72,7 @@ public class AuthResponse {
                     .role(primaryRole)
                     .status(user.getStatus())
                     .authProvider(user.getAuthProvider())
+                    .mustChangePassword(Boolean.TRUE.equals(user.getMustChangePassword()))
                     .permissions(permissionsList)
                     .build();
         }
@@ -94,9 +103,6 @@ public class AuthResponse {
             if (roleName.equalsIgnoreCase("STAFF") || roleName.toUpperCase().startsWith("ROLE_STAFF_")) {
                 return "STAFF";
             }
-            if (roleName.equalsIgnoreCase("AGENT")) {
-                return "AGENT";
-            }
             if (roleName.equalsIgnoreCase("CUSTOMER")) {
                 return "CUSTOMER";
             }
@@ -107,9 +113,8 @@ public class AuthResponse {
             return switch (roleName) {
                 case "ADMIN" -> 0;
                 case "STAFF" -> 1;
-                case "AGENT" -> 2;
-                case "CUSTOMER" -> 3;
-                default -> 4;
+                case "CUSTOMER" -> 2;
+                default -> 3;
             };
         }
     }

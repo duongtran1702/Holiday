@@ -6,11 +6,8 @@ import atmin.common.exception.UnauthorizedException;
 import atmin.modules.auth.dto.*;
 import atmin.modules.auth.redis.PendingRegistrationRedis;
 import atmin.modules.user.dto.ChangePasswordRequest;
-import atmin.modules.user.entity.AgentProfile;
-import atmin.modules.user.entity.AgentStatus;
 import atmin.modules.user.entity.Role;
 import atmin.modules.user.entity.User;
-import atmin.modules.user.repository.AgentProfileRepository;
 import atmin.modules.user.repository.RoleRepository;
 import atmin.modules.user.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
@@ -32,7 +29,6 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 @Service
@@ -42,10 +38,8 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
 
     private static final Duration OTP_TTL = Duration.ofMinutes(10);
     private static final Duration ONE_HOUR = Duration.ofHours(1);
-    private static final long OTP_RESEND_COOLDOWN_THRESHOLD_SECONDS = 540; // 10m - 60s
     private static final int MAX_OTP_ATTEMPTS = 5;
     private static final int MAX_OTP_HOURLY_ATTEMPTS = 15;
-    private static final int MAX_OTP_SENDS_PER_HOUR = 5;
     private static final int MAX_IP_REQUESTS_PER_HOUR = 10;
     private static final int MAX_LOGIN_ATTEMPTS_PER_IP = 3;
     private static final int MAX_LOGIN_GLOBAL_ATTEMPTS_PER_HOUR = 20;
@@ -57,7 +51,6 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
     private static final String VERIFY_ATTEMPTS_PREFIX = "VERIFY_EMAIL_ATTEMPTS:";
     private static final String RESET_OTP_PREFIX = "RESET_OTP:";
     private static final String RESET_ATTEMPTS_PREFIX = "RESET_OTP_ATTEMPTS:";
-    private static final String OTP_HOURLY_SEND_PREFIX = "OTP_HOURLY_SEND:";
     private static final String OTP_HOURLY_ATTEMPTS_PREFIX = "OTP_HOURLY_ATTEMPTS:";
     private static final String IP_RATE_PREFIX = "IP_RATE:";
     private static final String LOGIN_ATTEMPTS_PREFIX = "LOGIN_ATTEMPTS:";
@@ -65,12 +58,12 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    private final AgentProfileRepository agentProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final ITokenManagementService tokenManagementService;
     private final ITwoFactorAuthService twoFactorAuthService;
     private final IAuthEmailService emailService;
+    private final OtpIssueGuard otpIssueGuard;
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
 
@@ -175,52 +168,6 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
     }
 
     @Override
-    @Transactional
-    public AuthResponse registerAgent(AgentRegisterRequest request) {
-        if (request == null) {
-            throw new IllegalArgumentException("Dữ liệu đăng ký không được để trống");
-        }
-        if (userRepository.existsByEmailAndDeletedAtIsNull(request.getEmail())) {
-            throw new DuplicateResourceException("Email đã tồn tại trong hệ thống: " + request.getEmail());
-        }
-        if (request.getPhone() != null && userRepository.existsByPhoneNumberAndDeletedAtIsNull(request.getPhone())) {
-            throw new DuplicateResourceException("Số điện thoại đã được sử dụng: " + request.getPhone());
-        }
-
-        Role agentRole = roleRepository.findByNameAndDeletedAtIsNull("AGENT")
-                .orElseGet(() -> roleRepository.save(Role.builder().name("AGENT").build()));
-
-        User newUser = User.builder()
-                .email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword()))
-                .fullName(request.getName())
-                .phoneNumber(request.getPhone())
-                .status("pending")
-                .isEnabled(false)
-                .roles(Set.of(agentRole))
-                .build();
-
-        userRepository.save(newUser);
-
-        AgentProfile agentProfile = AgentProfile.builder()
-                .userId(newUser.getId())
-                .businessName(request.getBusiness())
-                .taxCode(request.getTax())
-                .businessAddress(request.getAddress())
-                .status(AgentStatus.PENDING)
-                .build();
-
-        agentProfileRepository.save(agentProfile);
-
-        return AuthResponse.builder()
-                .accessToken(null)
-                .refreshToken(null)
-                .user(AuthResponse.UserInfo.fromUser(newUser))
-                .require2fa(false)
-                .build();
-    }
-
-    @Override
     public AuthResponse login(LoginRequest request, String clientIp) {
         String email = request.getEmail();
         String normalizedIp = normalizeIp(clientIp);
@@ -317,6 +264,7 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         user.setPasswordChangedAt(LocalDateTime.now());
+        user.setMustChangePassword(false);
         userRepository.save(user);
 
         tokenManagementService.revokeAllUserTokens(user);
@@ -349,6 +297,7 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
         user.setResetToken(null);
         user.setResetTokenExpiry(null);
         user.setPasswordChangedAt(LocalDateTime.now());
+        user.setMustChangePassword(false);
         userRepository.save(user);
 
         Set<String> attemptKeys = stringRedisTemplate.keys(LOGIN_ATTEMPTS_PREFIX + request.getEmail() + ":*");
@@ -364,30 +313,16 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
             String attemptsPrefix,
             String email,
             BiConsumer<String, Runnable> emailSender) {
+        Runnable releaseSendSlot = otpIssueGuard.acquireSendSlot(otpPrefix, email);
+
         String key = otpPrefix + email;
-        Long expireTime = stringRedisTemplate.getExpire(key, TimeUnit.SECONDS);
-
-        if (expireTime != null && expireTime > OTP_RESEND_COOLDOWN_THRESHOLD_SECONDS) {
-            throw new IllegalArgumentException("Vui lòng đợi 60 giây trước khi yêu cầu gửi lại mã mới.");
-        }
-
-        String hourlySendKey = OTP_HOURLY_SEND_PREFIX + otpPrefix + email;
-        Long hourlySends = atomicIncrementWithExpire(hourlySendKey, ONE_HOUR);
-        if (hourlySends != null && hourlySends > MAX_OTP_SENDS_PER_HOUR) {
-            stringRedisTemplate.opsForValue().decrement(hourlySendKey);
-            throw new IllegalArgumentException("Bạn đã yêu cầu gửi mã quá 5 lần trong 1 giờ. Vui lòng thử lại sau ít phút.");
-        }
-
         String otpCode = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
         stringRedisTemplate.opsForValue().set(key, otpCode, OTP_TTL);
         stringRedisTemplate.delete(attemptsPrefix + email);
 
         Runnable onFailure = () -> {
             stringRedisTemplate.delete(key);
-            Long remaining = stringRedisTemplate.opsForValue().decrement(hourlySendKey);
-            if (remaining != null && remaining <= 0) {
-                stringRedisTemplate.delete(hourlySendKey);
-            }
+            releaseSendSlot.run();
         };
 
         emailSender.accept(otpCode, onFailure);
@@ -434,11 +369,7 @@ public class AuthenticationServiceImpl implements IAuthenticationService {
     }
 
     private Long atomicIncrementWithExpire(String key, Duration ttl) {
-        Long count = stringRedisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1) {
-            stringRedisTemplate.expire(key, ttl);
-        }
-        return count;
+        return otpIssueGuard.atomicIncrementWithExpire(key, ttl);
     }
 
     private String normalizeIp(String clientIp) {

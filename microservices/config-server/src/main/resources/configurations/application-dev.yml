@@ -1,4 +1,0 @@
-# Development profile shared configuration
-app:
-  cookie:
-    secure: false

@@ -1,0 +1,93 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: aftersales-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:microservices/.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/holiday_aftersales?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 3
+      connection-timeout: 5000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        default_batch_fetch_size: 25
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:true}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+    consumer:
+      group-id: aftersales-service-group
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+  cloud:
+    openfeign:
+      httpclient:
+        hc5:
+          enabled: true
+      circuitbreaker:
+        enabled: true
+
+jwt:
+  secret-key: ${JWT_SECRET_KEY:WVhSdGFXNHRkSEpoYmkxMmFYQXRjSEp2TFdWc2FYUmxMV1JsZG1Wc2IzQmxjaTFpWVdOclpXNWtMVEpyTmc9PQ==}
+  public-key: ${JWT_PUBLIC_KEY:}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/api/v1/internal/.well-known/jwks.json}
+  jwks-internal-key: ${INTERNAL_API_KEY:holiday-internal-dev-key}
+  access-expiration: 300000
+  refresh-expiration: 604800000
+
+app:
+  services:
+    identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+    commerce-url: ${COMMERCE_SERVICE_URL:http://localhost:8082}
+    realtime-url: ${REALTIME_SERVICE_URL:http://localhost:8084}
+
+aftersales:
+  security:
+    encryption-key: ${AFTERSALES_ENCRYPTION_KEY:holiday-aftersales-aes-gcm-dev-key-32bytes}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        waitDurationInOpenState: 5s
+        failureRateThreshold: 50
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics

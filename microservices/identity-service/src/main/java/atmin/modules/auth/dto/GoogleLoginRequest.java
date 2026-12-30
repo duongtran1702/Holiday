@@ -11,6 +11,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class GoogleLoginRequest {
-    @NotBlank(message = "Access Token is required")
-    private String accessToken;
+    @NotBlank(message = "Google ID Token is required")
+    private String idToken;
 }

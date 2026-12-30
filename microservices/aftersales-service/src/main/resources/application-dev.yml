@@ -1,0 +1,4 @@
+# Development profile overrides for aftersales-service
+logging:
+  level:
+    atmin: DEBUG

@@ -1,23 +1,26 @@
 package atmin.modules.user.service;
 
 import atmin.common.exception.DuplicateResourceException;
+import atmin.modules.auth.service.IAuthEmailService;
+import atmin.modules.auth.service.ITokenManagementService;
 import atmin.modules.user.dto.CreateStaffRequest;
-import atmin.modules.user.entity.Role;
-import atmin.modules.user.entity.User;
-import atmin.modules.user.entity.Permission;
 import atmin.modules.user.dto.CustomerResponseDTO;
 import atmin.modules.user.dto.StaffResponseDTO;
+import atmin.modules.user.entity.Permission;
+import atmin.modules.user.entity.Role;
+import atmin.modules.user.entity.User;
+import atmin.modules.user.repository.PermissionRepository;
 import atmin.modules.user.repository.RoleRepository;
 import atmin.modules.user.repository.UserRepository;
-import atmin.modules.user.repository.PermissionRepository;
-import atmin.modules.auth.service.IAuthEmailService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.time.Duration;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,11 +30,17 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class AdminUserServiceImpl implements AdminUserService {
 
+    private static final String LOCKED_USER_PREFIX = "locked_user:";
+    private static final Duration LOCKED_USER_TTL = Duration.ofMinutes(5);
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
     private final PasswordEncoder passwordEncoder;
     private final IAuthEmailService emailService;
+    private final ITokenManagementService tokenManagementService;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
@@ -62,13 +71,16 @@ public class AdminUserServiceImpl implements AdminUserService {
                 .password(passwordEncoder.encode(rawPassword))
                 .fullName(request.getFullName())
                 .phoneNumber(phone)
-                .status("active")
+                .status("ACTIVE")
                 .isEnabled(true)
+                .mustChangePassword(true)
                 .roles(Set.of(staffRole))
                 .build();
 
         userRepository.save(staffUser);
-        
+        auditLogService.recordLocalAudit("STAFF_CREATED", "USER", staffUser.getId(),
+                "Tạo tài khoản nhân viên " + staffUser.getEmail());
+
         // Gửi email chứa mật khẩu
         emailService.sendNewStaffEmail(staffUser.getEmail(), staffUser.getFullName(), rawPassword);
     }
@@ -93,7 +105,7 @@ public class AdminUserServiceImpl implements AdminUserService {
                             .fullName(user.getFullName())
                             .email(user.getEmail())
                             .phoneNumber(user.getPhoneNumber())
-                            .status(user.getIsEnabled() ? "active" : "inactive")
+                            .status(Boolean.TRUE.equals(user.getIsEnabled()) ? "active" : "inactive")
                             .permissions(perms)
                             .build();
                 })
@@ -109,7 +121,7 @@ public class AdminUserServiceImpl implements AdminUserService {
                         .fullName(user.getFullName())
                         .email(user.getEmail())
                         .phoneNumber(user.getPhoneNumber())
-                        .status(user.getIsEnabled() ? "active" : "inactive")
+                        .status(Boolean.TRUE.equals(user.getIsEnabled()) ? "active" : "inactive")
                         .build())
                 .collect(Collectors.toList());
     }
@@ -119,10 +131,22 @@ public class AdminUserServiceImpl implements AdminUserService {
     public void toggleUserStatus(String id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
-        boolean current = user.getIsEnabled() != null ? user.getIsEnabled() : false;
-        user.setIsEnabled(!current);
-        user.setStatus(!current ? "active" : "inactive");
+        boolean current = Boolean.TRUE.equals(user.getIsEnabled());
+        boolean nextEnabled = !current;
+        user.setIsEnabled(nextEnabled);
+        user.setStatus(nextEnabled ? "ACTIVE" : "LOCKED");
         userRepository.save(user);
+
+        if (!nextEnabled) {
+            stringRedisTemplate.opsForValue().set(LOCKED_USER_PREFIX + user.getId(), "1", LOCKED_USER_TTL);
+            tokenManagementService.revokeAllUserTokens(user);
+            auditLogService.recordLocalAudit("USER_LOCKED", "USER", user.getId(),
+                    "Khóa tài khoản " + user.getEmail());
+        } else {
+            stringRedisTemplate.delete(LOCKED_USER_PREFIX + user.getId());
+            auditLogService.recordLocalAudit("USER_UNLOCKED", "USER", user.getId(),
+                    "Mở khóa tài khoản " + user.getEmail());
+        }
     }
 
     @Override
@@ -151,23 +175,26 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         Role staffRole = roleRepository.findByNameAndDeletedAtIsNull("STAFF")
                 .orElseGet(() -> roleRepository.save(Role.builder().name("STAFF").build()));
-        
+
         String roleName = "ROLE_STAFF_" + id;
         Role customRole = roleRepository.findByNameAndDeletedAtIsNull(roleName)
                 .orElseGet(() -> roleRepository.save(Role.builder().name(roleName).build()));
-        
+
         Set<Permission> assignedPerms = allPerms.stream()
                 .filter(p -> requestedPermissions.contains(p.getName()))
                 .collect(Collectors.toSet());
-        
+
         customRole.setPermissions(assignedPerms);
         roleRepository.save(customRole);
-        
+
         Set<Role> assignedRoles = new HashSet<>();
         assignedRoles.add(staffRole);
         assignedRoles.add(customRole);
         user.setRoles(assignedRoles);
         userRepository.save(user);
+
+        auditLogService.recordLocalAudit("STAFF_PERMISSIONS_UPDATED", "USER", user.getId(),
+                "Cập nhật " + requestedPermissions.size() + " quyền cho " + user.getEmail());
     }
 
     private boolean isStaffRole(String roleName) {

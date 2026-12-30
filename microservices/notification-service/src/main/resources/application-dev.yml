@@ -1,5 +1,0 @@
-﻿# Development profile overrides for notification-service
-logging:
-  level:
-    atmin: DEBUG
-

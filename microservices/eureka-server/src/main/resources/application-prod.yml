@@ -1,5 +1,0 @@
-﻿# Production profile overrides for eureka-server
-logging:
-  level:
-    atmin: INFO
-

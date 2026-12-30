@@ -1,5 +1,0 @@
-﻿# Development profile overrides for order-service
-logging:
-  level:
-    atmin: DEBUG
-

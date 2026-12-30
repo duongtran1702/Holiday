@@ -1,5 +1,0 @@
-﻿# Development profile overrides for eureka-server
-logging:
-  level:
-    atmin: DEBUG
-

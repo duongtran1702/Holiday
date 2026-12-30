@@ -16,11 +16,14 @@ public class PromotionDTO {
     private String code;
     private Double discountPercentage;
     private BigDecimal discountAmount;
+    private BigDecimal maxDiscountAmount;
     private BigDecimal minOrderValue;
     private String type;
+    private LocalDateTime startDate;
     private LocalDateTime expiryDate;
     private Integer usageLimit;
     private Integer usedCount;
+    private Integer perUserLimit;
     private String targetType;
     private String status;
 }

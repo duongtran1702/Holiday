@@ -1,5 +1,0 @@
-﻿# Development profile overrides for chat-service
-logging:
-  level:
-    atmin: DEBUG
-

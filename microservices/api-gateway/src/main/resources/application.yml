@@ -5,80 +5,67 @@ spring:
   application:
     name: api-gateway
   config:
-    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888/}"
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:microservices/.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   cloud:
     gateway:
       server:
         webflux:
           discovery:
             locator:
-              enabled: false # Cấu hình tĩnh: không dùng locator tự động
+              enabled: false
           routes:
-            # 1. Identity & Auth Service Routes
+            # 1. Identity Service Routes
             - id: identity-auth-route
-              uri: lb://identity-service
+              uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/v1/auth/**
             - id: identity-user-route
-              uri: lb://identity-service
+              uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/v1/users/**, /api/v1/admin/users/**, /api/v1/admin/roles/**, /api/v1/admin/agents/**
+                - Path=/api/v1/users/**, /api/v1/admin/users/**, /api/v1/admin/roles/**, /api/v1/admin/permissions/**, /api/v1/admin/audit-logs/**
 
-            # 2. Product Service Routes
-            - id: product-service-route
-              uri: lb://product-service
+            # 2. Aftersales Service Routes (returns)
+            - id: aftersales-service-route
+              uri: ${AFTERSALES_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/v1/products/**, /api/v1/admin/products/**, /api/v1/categories/**, /api/v1/brands/**
+                - Path=/api/v1/returns/**, /api/v1/admin/returns/**
 
-            # 3. Order & Dashboard Service Routes
-            - id: order-service-route
-              uri: lb://order-service
+            # 3. Realtime Service Routes (notifications + chat + WebSocket)
+            - id: realtime-rest-route
+              uri: ${REALTIME_SERVICE_URL:http://localhost:8084}
               predicates:
-                - Path=/api/v1/orders/**, /api/v1/admin/orders/**, /api/v1/dashboard/**
-
-            # 4. Payment Service Routes
-            - id: payment-service-route
-              uri: lb://payment-service
-              predicates:
-                - Path=/api/v1/payment/**, /api/v1/payments/**
-
-            # 5. Promotion Service Routes
-            - id: promotion-service-route
-              uri: lb://promotion-service
-              predicates:
-                - Path=/api/v1/promotions/**, /api/v1/admin/promotions/**, /api/v1/user/promotions/**
-
-            # 6. Notification Service Routes
-            - id: notification-service-route
-              uri: lb://notification-service
-              predicates:
-                - Path=/api/v1/notifications/**
-
-            # 7. Media Service Routes
-            - id: media-service-route
-              uri: lb://media-service
-              predicates:
-                - Path=/api/v1/media/**
-
-            # 8. Chat REST Routes
-            - id: chat-rest-route
-              uri: lb://chat-service
-              predicates:
-                - Path=/api/v1/chat/**
-
-            # 9. WebSocket Chat Route
-            - id: chat-websocket-route
-              uri: lb:ws://chat-service
+                - Path=/api/v1/notifications/**, /api/v1/chat/**
+            - id: realtime-websocket-route
+              uri: ${REALTIME_SERVICE_URL:http://localhost:8084}
               predicates:
                 - Path=/ws-chat/**
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
 
-          # Cấu hình tĩnh CORS cho phép Frontend truy cập
+            # 4. Commerce Service Routes (catalog + ordering + promotion + payment + media + reporting + wishlist)
+            - id: commerce-service-route
+              uri: ${COMMERCE_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/products/**, /api/v1/admin/products/**, /api/v1/admin/variants/**, /api/v1/admin/inventory/**, /api/v1/categories/**, /api/v1/brands/**, /api/v1/orders/**, /api/v1/admin/orders/**, /api/v1/dashboard/**, /api/v1/payment/**, /api/v1/payments/**, /api/v1/admin/payments/**, /api/v1/promotions/**, /api/v1/admin/promotions/**, /api/v1/media/**, /api/v1/wishlist/**
+
           globalcors:
             cors-configurations:
               '[/**]':
                 allowedOrigins:
                   - "http://localhost:5173"
                   - "http://127.0.0.1:5173"
+                  - "http://localhost:5174"
+                  - "http://127.0.0.1:5174"
                   - "${FRONTEND_URL:http://localhost:5173}"
                 allowedMethods:
                   - GET
@@ -90,8 +77,18 @@ spring:
                 allowedHeaders: "*"
                 allowCredentials: true
                 maxAge: 3600
+          websocket:
+            allowed-origin-patterns:
+              - "http://localhost:*"
+              - "http://127.0.0.1:*"
+              - "${FRONTEND_URL:http://localhost:5173}"
 
-# Cấu hình Atmin Library cho API Gateway theo USAGE.md
+jwt:
+  secret-key: ${JWT_SECRET_KEY:WVhSdGFXNHRkSEpoYmkxMmFYQXRjSEp2TFdWc2FYUmxMV1JsZG1Wc2IzQmxjaTFpWVdOclpXNWtMVEpyTmc9PQ==}
+  public-key: ${JWT_PUBLIC_KEY:}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/api/v1/internal/.well-known/jwks.json}
+  jwks-internal-key: ${INTERNAL_API_KEY:holiday-internal-dev-key}
+
 atmin:
   exceptions:
     enabled: true
@@ -100,17 +97,8 @@ atmin:
     microservice-enabled: true
     downstream-preserve-client-errors: true
     downstream-expose-service-name: false
-    trace-id-header: X-Trace-Id
+    trace-id-header: X-Request-Id
     echo-trace-id-header: true
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
-    register-with-eureka: true
-    fetch-registry: true
-  instance:
-    prefer-ip-address: true
 
 management:
   endpoints:

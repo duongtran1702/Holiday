@@ -1,9 +1,7 @@
--- Khởi tạo các database cho kiến trúc Microservices của Holiday Project
+-- Khởi tạo 3 database độc lập cho kiến trúc Service-based của Holiday Project
 CREATE DATABASE IF NOT EXISTS `holiday_identity` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE IF NOT EXISTS `holiday_product` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE IF NOT EXISTS `holiday_order` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE IF NOT EXISTS `holiday_payment` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE IF NOT EXISTS `holiday_promotion` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS `holiday_commerce` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS `holiday_aftersales` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Cấp quyền đầy đủ cho root user
 GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;

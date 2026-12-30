@@ -63,16 +63,6 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success("Mã xác minh mới đã được gửi vào email của bạn", null));
     }
 
-    @PostMapping("/register/agent")
-    public ResponseEntity<ApiResponse<AuthResponse>> registerAgent(
-            @Valid @RequestBody AgentRegisterRequest request,
-            HttpServletResponse response) {
-        AuthResponse authResponse = authService.registerAgent(request);
-        attachRefreshCookieAndSanitize(response, authResponse);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.created("Đăng ký hồ sơ đại lý thành công. Đang chờ xét duyệt.", authResponse));
-    }
-
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(
             @Valid @RequestBody LoginRequest request,
@@ -154,7 +144,7 @@ public class AuthController {
                     .secure(cookieSecure)
                     .path("/api/v1/auth")
                     .maxAge(7 * 24 * 60 * 60)
-                    .sameSite("Strict")
+                    .sameSite("Lax")
                     .build();
             response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
             authResponse.setRefreshToken(null);
@@ -167,7 +157,7 @@ public class AuthController {
                 .secure(cookieSecure)
                 .path("/api/v1/auth")
                 .maxAge(0)
-                .sameSite("Strict")
+                .sameSite("Lax")
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }

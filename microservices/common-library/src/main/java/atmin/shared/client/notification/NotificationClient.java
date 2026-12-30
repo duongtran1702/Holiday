@@ -5,7 +5,12 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-@FeignClient(name = "notification-service", path = "/api/v1/internal/notifications", fallback = NotificationClientFallback.class)
+@FeignClient(
+        name = "realtime-service",
+        url = "${app.services.realtime-url:http://localhost:8084}",
+        path = "/api/v1/internal/notifications",
+        fallback = NotificationClientFallback.class
+)
 public interface NotificationClient extends NotificationInternalApi {
 
     @Override

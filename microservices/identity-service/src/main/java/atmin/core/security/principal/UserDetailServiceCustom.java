@@ -43,6 +43,10 @@ public class UserDetailServiceCustom implements UserDetailsService {
                 }
             });
         }
+        if (user.getDirectPermissions() != null) {
+            user.getDirectPermissions().forEach(permission ->
+                    authorities.add(new SimpleGrantedAuthority(permission.getName())));
+        }
         
         // Gán authority vào user để Spring Security nhận diện role
         user.setAuthorities(authorities);

@@ -8,7 +8,7 @@ import lombok.*;
 import java.util.UUID;
 
 @Entity
-@Table(name = "permissions")
+@Table(name = "identity_permissions")
 @Getter
 @Setter
 @NoArgsConstructor

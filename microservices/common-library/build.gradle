@@ -6,6 +6,7 @@ dependencies {
     api 'io.github.duongtran1702:atmin-library:2.1.0'
     api 'org.springframework.boot:spring-boot-starter-validation'
     api 'org.springframework.boot:spring-boot-starter-jackson'
+    api 'org.springframework.modulith:spring-modulith-api:2.2.0'
     api 'io.micrometer:micrometer-tracing-bridge-brave'
     api 'io.zipkin.reporter2:zipkin-reporter-brave'
 

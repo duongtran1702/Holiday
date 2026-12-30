@@ -38,13 +38,13 @@ public class IdentityDataSeeder implements CommandLineRunner {
     private void seedPermissionsAndRoles() {
         String[] permissions = {
                 "VIEW_PRODUCTS", "CREATE_PRODUCTS", "UPDATE_PRODUCTS", "DELETE_PRODUCTS",
-                "VIEW_INVENTORY", "CREATE_INVENTORY", "UPDATE_INVENTORY",
-                "VIEW_ORDERS", "CREATE_ORDERS", "UPDATE_ORDERS", "DELETE_ORDERS",
-                "VIEW_AGENTS", "CREATE_AGENTS", "UPDATE_AGENTS", "DELETE_AGENTS",
-                "VIEW_DEBTS", "UPDATE_DEBTS",
+                "VIEW_INVENTORY", "UPDATE_INVENTORY",
+                "VIEW_ORDERS", "UPDATE_ORDERS",
+                "VIEW_PAYMENTS", "UPDATE_PAYMENTS",
+                "VIEW_RETURNS", "UPDATE_RETURNS",
                 "VIEW_PROMOTIONS", "CREATE_PROMOTIONS", "UPDATE_PROMOTIONS", "DELETE_PROMOTIONS",
                 "VIEW_REPORTS",
-                "VIEW_INBOX", "CREATE_INBOX",
+                "VIEW_INBOX", "REPLY_INBOX",
                 "VIEW_USERS", "CREATE_USERS", "UPDATE_USERS", "DELETE_USERS"
         };
 
@@ -70,8 +70,8 @@ public class IdentityDataSeeder implements CommandLineRunner {
         adminRole.setPermissions(allPerms);
         roleRepository.save(adminRole);
 
-        // Khởi tạo các Role khác: STAFF, CUSTOMER, AGENT
-        for (String roleName : new String[] { "STAFF", "CUSTOMER", "AGENT" }) {
+        // Khởi tạo các Role khác: STAFF, CUSTOMER
+        for (String roleName : new String[] { "STAFF", "CUSTOMER" }) {
             roleRepository.findByNameAndDeletedAtIsNull(roleName)
                     .orElseGet(() -> roleRepository.save(Role.builder().name(roleName).build()));
         }
@@ -81,8 +81,19 @@ public class IdentityDataSeeder implements CommandLineRunner {
         Role adminRole = roleRepository.findByNameAndDeletedAtIsNull("ADMIN").orElseThrow();
         Role customerRole = roleRepository.findByNameAndDeletedAtIsNull("CUSTOMER").orElseThrow();
 
-        // Tài khoản Admin mẫu: admin@holiday.com / Admin@123
-        createOrUpdateAdmin("admin@holiday.com", "Admin@123", "Quản Trị Viên", "0900000001", adminRole);
+        // Tài khoản Admin duy nhất: atminnd1702@gmail.com / atmin123
+        userRepository.findByEmailAndDeletedAtIsNull("admin@holiday.com").ifPresent(legacyAdmin -> {
+            if (!userRepository.existsByEmailAndDeletedAtIsNull("atminnd1702@gmail.com")) {
+                legacyAdmin.setEmail("atminnd1702@gmail.com");
+                legacyAdmin.setPhoneNumber("0900000001");
+                userRepository.save(legacyAdmin);
+            } else {
+                legacyAdmin.setPhoneNumber(null);
+                userRepository.save(legacyAdmin);
+                userRepository.delete(legacyAdmin);
+            }
+        });
+        createOrUpdateAdmin("atminnd1702@gmail.com", "atmin123", "Quản Trị Viên", "0900000001", adminRole);
 
         // Tài khoản Khách hàng mẫu: customer@holiday.com / customer123
         if (!userRepository.existsByEmailAndDeletedAtIsNull("customer@holiday.com")) {

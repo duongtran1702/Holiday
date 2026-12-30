@@ -104,6 +104,7 @@ services:
       start_period: 30s
 
   zipkin:
+    profiles: ["full"]
     image: openzipkin/zipkin:latest
     container_name: holiday-zipkin
     restart: unless-stopped
@@ -113,53 +114,10 @@ services:
       - holiday-network
 
   # =========================================================================
-  # 2. HẠ TẦNG ĐIỀU HƯỚNG & CẤU HÌNH (SPRING CLOUD)
+  # 2. CỔNG KẾT NỐI & 4 SERVICE NGHIỆP VỤ
   # =========================================================================
-  eureka-server:
-    build:
-      context: ./eureka-server
-      dockerfile: Dockerfile
-    container_name: holiday-eureka-server
-    restart: unless-stopped
-    ports:
-      - "8761:8761"
-    environment:
-      SERVER_PORT: 8761
-    networks:
-      - holiday-network
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8761/actuator/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 25s
-
-  config-server:
-    build:
-      context: ./config-server
-      dockerfile: Dockerfile
-    container_name: holiday-config-server
-    restart: unless-stopped
-    ports:
-      - "8888:8888"
-    environment:
-      SERVER_PORT: 8888
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-    env_file:
-      - .env
-    depends_on:
-      eureka-server:
-        condition: service_healthy
-    networks:
-      - holiday-network
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8888/actuator/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 25s
-
   api-gateway:
+    profiles: ["full"]
     build:
       context: ./api-gateway
       dockerfile: Dockerfile
@@ -167,22 +125,34 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    env_file:
+      - ./.env
     environment:
       SERVER_PORT: 8080
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_JWKS_URI: http://identity-service:8081/api/v1/internal/.well-known/jwks.json
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      COMMERCE_SERVICE_URL: http://commerce-service:8082
+      AFTERSALES_SERVICE_URL: http://aftersales-service:8083
+      REALTIME_SERVICE_URL: http://realtime-service:8084
+      REALTIME_WS_URL: ws://realtime-service:8084
     depends_on:
-      config-server:
+      redis:
         condition: service_healthy
-      eureka-server:
-        condition: service_healthy
+      identity-service:
+        condition: service_started
+      commerce-service:
+        condition: service_started
+      aftersales-service:
+        condition: service_started
+      realtime-service:
+        condition: service_started
     networks:
       - holiday-network
 
-  # =========================================================================
-  # 3. CÁC MICROSERVICES NGHIỆP VỤ
-  # =========================================================================
   identity-service:
+    profiles: ["full"]
     build:
       context: ./identity-service
       dockerfile: Dockerfile
@@ -190,47 +160,50 @@ services:
     restart: unless-stopped
     ports:
       - "8081:8081"
+    env_file:
+      - ./.env
     environment:
       SERVER_PORT: 8081
       DB_HOST: mysql
       DB_PORT: 3306
-      DB_USERNAME: root
-      DB_PASSWORD: root
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      COMMERCE_SERVICE_URL: http://commerce-service:8082
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
-      config-server:
+      kafka:
         condition: service_healthy
     networks:
       - holiday-network
 
-  product-service:
+  commerce-service:
+    profiles: ["full"]
     build:
-      context: ./product-service
+      context: ./commerce-service
       dockerfile: Dockerfile
-    container_name: holiday-product-service
+    container_name: holiday-commerce-service
     restart: unless-stopped
     ports:
       - "8082:8082"
+    env_file:
+      - ./.env
     environment:
       SERVER_PORT: 8082
       DB_HOST: mysql
       DB_PORT: 3306
-      DB_USERNAME: root
-      DB_PASSWORD: root
       MONGO_HOST: mongodb
       MONGO_PORT: 27017
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
+      JWT_JWKS_URI: http://identity-service:8081/api/v1/internal/.well-known/jwks.json
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      AFTERSALES_SERVICE_URL: http://aftersales-service:8083
+      REALTIME_SERVICE_URL: http://realtime-service:8084
     depends_on:
       mysql:
         condition: service_healthy
@@ -240,157 +213,67 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
-      config-server:
-        condition: service_healthy
     networks:
       - holiday-network
 
-  order-service:
+  aftersales-service:
+    profiles: ["full"]
     build:
-      context: ./order-service
+      context: ./aftersales-service
       dockerfile: Dockerfile
-    container_name: holiday-order-service
+    container_name: holiday-aftersales-service
     restart: unless-stopped
     ports:
       - "8083:8083"
+    env_file:
+      - ./.env
     environment:
       SERVER_PORT: 8083
       DB_HOST: mysql
       DB_PORT: 3306
-      DB_USERNAME: root
-      DB_PASSWORD: root
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
+      JWT_JWKS_URI: http://identity-service:8081/api/v1/internal/.well-known/jwks.json
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      COMMERCE_SERVICE_URL: http://commerce-service:8082
+      REALTIME_SERVICE_URL: http://realtime-service:8084
     depends_on:
       mysql:
         condition: service_healthy
-      kafka:
+      redis:
         condition: service_healthy
-      config-server:
+      kafka:
         condition: service_healthy
     networks:
       - holiday-network
 
-  payment-service:
+  realtime-service:
+    profiles: ["full"]
     build:
-      context: ./payment-service
+      context: ./realtime-service
       dockerfile: Dockerfile
-    container_name: holiday-payment-service
+    container_name: holiday-realtime-service
     restart: unless-stopped
     ports:
       - "8084:8084"
+    env_file:
+      - ./.env
     environment:
       SERVER_PORT: 8084
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_USERNAME: root
-      DB_PASSWORD: root
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
-    depends_on:
-      mysql:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-      config-server:
-        condition: service_healthy
-    networks:
-      - holiday-network
-
-  promotion-service:
-    build:
-      context: ./promotion-service
-      dockerfile: Dockerfile
-    container_name: holiday-promotion-service
-    restart: unless-stopped
-    ports:
-      - "8085:8085"
-    environment:
-      SERVER_PORT: 8085
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_USERNAME: root
-      DB_PASSWORD: root
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
-    depends_on:
-      mysql:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-      config-server:
-        condition: service_healthy
-    networks:
-      - holiday-network
-
-  notification-service:
-    build:
-      context: ./notification-service
-      dockerfile: Dockerfile
-    container_name: holiday-notification-service
-    restart: unless-stopped
-    ports:
-      - "8086:8086"
-    environment:
-      SERVER_PORT: 8086
-      MONGO_HOST: mongodb
-      MONGO_PORT: 27017
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-      config-server:
-        condition: service_healthy
-    networks:
-      - holiday-network
-
-  chat-service:
-    build:
-      context: ./chat-service
-      dockerfile: Dockerfile
-    container_name: holiday-chat-service
-    restart: unless-stopped
-    ports:
-      - "8087:8087"
-    environment:
-      SERVER_PORT: 8087
       MONGO_HOST: mongodb
       MONGO_PORT: 27017
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_JWKS_URI: http://identity-service:8081/api/v1/internal/.well-known/jwks.json
+      IDENTITY_SERVICE_URL: http://identity-service:8081
     depends_on:
       mongodb:
         condition: service_healthy
       redis:
         condition: service_healthy
-      config-server:
-        condition: service_healthy
-    networks:
-      - holiday-network
-
-  media-service:
-    build:
-      context: ./media-service
-      dockerfile: Dockerfile
-    container_name: holiday-media-service
-    restart: unless-stopped
-    ports:
-      - "8088:8088"
-    environment:
-      SERVER_PORT: 8088
-      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
-      CONFIG_SERVER_URL: http://config-server:8888/
-    depends_on:
-      config-server:
+      kafka:
         condition: service_healthy
     networks:
       - holiday-network

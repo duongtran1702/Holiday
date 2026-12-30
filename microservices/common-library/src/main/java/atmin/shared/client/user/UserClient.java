@@ -13,7 +13,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.time.LocalDateTime;
 import java.util.List;
 
-@FeignClient(name = "identity-service", path = "/api/v1/internal/users", fallback = UserClientFallback.class)
+@FeignClient(
+        name = "identity-service",
+        url = "${app.services.identity-url:http://localhost:8081}",
+        path = "/api/v1/internal/users",
+        fallback = UserClientFallback.class
+)
 public interface UserClient extends UserInternalApi {
 
     @Override

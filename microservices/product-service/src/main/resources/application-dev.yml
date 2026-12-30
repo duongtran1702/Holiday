@@ -1,5 +1,0 @@
-﻿# Development profile overrides for product-service
-logging:
-  level:
-    atmin: DEBUG
-

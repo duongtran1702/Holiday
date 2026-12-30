@@ -12,5 +12,4 @@ public interface IAuthenticationService {
     void changePassword(String email, ChangePasswordRequest request);
     void forgotPassword(ForgotPasswordRequest request, String clientIp);
     void resetPassword(ResetPasswordRequest request);
-    AuthResponse registerAgent(AgentRegisterRequest request);
 }

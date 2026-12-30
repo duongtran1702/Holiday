@@ -1,5 +1,0 @@
-﻿# Development profile overrides for promotion-service
-logging:
-  level:
-    atmin: DEBUG
-

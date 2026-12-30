@@ -1,1 +1,3 @@
 atmin.core.security.jwt.DownstreamJwtSecurityAutoConfiguration
+atmin.core.security.internal.InternalApiSecurityAutoConfiguration
+atmin.core.security.internal.InternalFeignSecurityAutoConfiguration

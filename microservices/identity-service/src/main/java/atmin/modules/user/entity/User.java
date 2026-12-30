@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Entity
-@Table(name = "users",
+@Table(name = "identity_users",
         indexes = @Index(name = "idx_email_active",
                 columnList = "email, deleted_at",
                 unique = true)
@@ -26,7 +26,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@SQLDelete(sql = "UPDATE users SET deleted_at = NOW(), is_enabled = false WHERE id = ?")
+@SQLDelete(sql = "UPDATE identity_users SET deleted_at = NOW(), is_enabled = false WHERE id = ?")
 @SQLRestriction("deleted_at IS NULL")
 public class User extends BaseEntity implements UserDetails {
 
@@ -72,6 +72,10 @@ public class User extends BaseEntity implements UserDetails {
     @Builder.Default
     private String authProvider = "LOCAL";
 
+    @Column(name = "must_change_password", nullable = false)
+    @Builder.Default
+    private Boolean mustChangePassword = false;
+
     @Column(name = "last_seen_notification_at")
     private LocalDateTime lastSeenNotificationAt;
 
@@ -83,12 +87,20 @@ public class User extends BaseEntity implements UserDetails {
     private LocalDateTime lastSeenAt;
 
     @JoinTable(
-            name = "user_role",
+            name = "identity_user_roles",
             joinColumns = @JoinColumn(name = "user_id"),
             inverseJoinColumns = @JoinColumn(name = "role_id")
     )
     @ManyToMany(fetch = FetchType.LAZY)
     private Set<Role> roles;
+
+    @JoinTable(
+            name = "identity_user_permissions",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "permission_id")
+    )
+    @ManyToMany(fetch = FetchType.LAZY)
+    private Set<Permission> directPermissions;
 
     @Transient
     private Collection<? extends GrantedAuthority> authorities;

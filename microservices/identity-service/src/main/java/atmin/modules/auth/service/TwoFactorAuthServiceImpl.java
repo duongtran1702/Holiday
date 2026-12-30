@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -31,16 +30,13 @@ public class TwoFactorAuthServiceImpl implements ITwoFactorAuthService {
     private final IAuthEmailService emailService;
     private final UserRepository userRepository;
     private final ITokenManagementService tokenManagementService;
+    private final OtpIssueGuard otpIssueGuard;
 
     @Override
     public AuthResponse send2FACode(User user) {
         String email = user.getEmail();
         String key = OTP_PREFIX + email;
-        Long expireTime = stringRedisTemplate.getExpire(key, TimeUnit.SECONDS);
-
-        if (expireTime != null && expireTime > 120) {
-            throw new IllegalArgumentException("Vui lòng đợi 60 giây trước khi yêu cầu gửi lại mã OTP mới.");
-        }
+        Runnable releaseSendSlot = otpIssueGuard.acquireSendSlot(OTP_PREFIX, email);
 
         String challengeId = UUID.randomUUID().toString();
         String challengeKey = CHALLENGE_PREFIX + challengeId;
@@ -53,6 +49,7 @@ public class TwoFactorAuthServiceImpl implements ITwoFactorAuthService {
         emailService.send2FAEmail(email, otpCode, () -> {
             stringRedisTemplate.delete(key);
             stringRedisTemplate.delete(challengeKey);
+            releaseSendSlot.run();
         });
 
         String roleName = AuthResponse.UserInfo.resolvePrimaryRole(user);

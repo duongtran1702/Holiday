@@ -7,7 +7,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import java.util.List;
 import java.util.Map;
 
-@FeignClient(name = "order-service", path = "/api/v1/internal/orders")
+@FeignClient(
+        name = "commerce-orders",
+        url = "${app.services.commerce-url:http://localhost:8082}",
+        path = "/api/v1/internal/orders"
+)
 public interface OrderClient {
 
     @PostMapping("/counts")
