@@ -1,11 +1,15 @@
-import { useState } from "react";
-import { X, CreditCard, Banknote, MapPin, Phone } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, CreditCard, Banknote, MapPin, Phone, Ticket } from "lucide-react";
 import { useSelector } from "react-redux";
 import { RootState } from "../../store/store";
-import { orderApi } from "../../../features/orders/services/order.api";
-import { CreateOrderRequest } from "../../../features/orders/services/order.api";
+import { orderApi, CreateOrderRequest } from "../../../features/orders/services/order.api";
 import { toast } from "sonner";
-import { promotionService } from "../../../features/promotions/services/promotionService";
+import {
+  promotionService,
+  Promotion,
+  calculateVoucherDiscount,
+  getPromotionRuntimeStatus,
+} from "../../../features/promotions";
 
 interface CheckoutModalProps {
   cart: any[];
@@ -26,26 +30,61 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
 
   const [loading, setLoading] = useState(false);
   const [voucherCode, setVoucherCode] = useState("");
-  const [appliedVoucher, setAppliedVoucher] = useState<any>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<Promotion | null>(null);
   const [voucherError, setVoucherError] = useState("");
+  const [selectableVouchers, setSelectableVouchers] = useState<Promotion[]>([]);
 
-  // Tính tổng tiền
   const itemsAmount = cart.reduce((sum, item) => sum + item.price * (item.qty || 1), 0);
-  const totalAmount = appliedVoucher ? Math.max(0, itemsAmount - (appliedVoucher.discountAmount || 0)) : itemsAmount;
+  const discountAmount = calculateVoucherDiscount(appliedVoucher, itemsAmount);
+  const totalAmount = Math.max(0, itemsAmount - discountAmount);
 
-  const handleApplyVoucher = async () => {
-    if (!voucherCode.trim()) return;
+  const applyCode = async (rawCode: string, silentSuccess = false) => {
+    const code = rawCode.trim().toUpperCase();
+    if (!code) return;
     try {
       setVoucherError("");
-      const res = await promotionService.validateCode(voucherCode, itemsAmount);
+      setVoucherCode(code);
+      const res = await promotionService.validateCode(code, itemsAmount);
       if (res.data) {
         setAppliedVoucher(res.data);
-        toast.success("Áp dụng mã giảm giá thành công");
+        if (!silentSuccess) {
+          toast.success("Áp dụng mã giảm giá thành công");
+        }
       }
     } catch (err: any) {
       setAppliedVoucher(null);
       setVoucherError(err.response?.data?.message || "Mã giảm giá không hợp lệ");
     }
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    Promise.all([
+      promotionService.getMyVouchers().catch(() => []),
+      promotionService.getAvailablePromotions().catch(() => []),
+    ]).then(([walletItems, publicPromos]) => {
+      const fromWallet = (walletItems || [])
+        .filter((item) => getPromotionRuntimeStatus(item.promotion, item.status).usable)
+        .map((item) => item.promotion);
+      const fromPublic = (publicPromos || []).filter((p) => getPromotionRuntimeStatus(p).usable);
+      const merged = new Map<string, Promotion>();
+      [...fromWallet, ...fromPublic].forEach((p) => merged.set(p.id, p));
+      setSelectableVouchers(Array.from(merged.values()));
+    });
+
+    const preselected = sessionStorage.getItem("selected_voucher_code");
+    if (preselected) {
+      sessionStorage.removeItem("selected_voucher_code");
+      applyCode(preselected, true);
+    }
+  }, [user]);
+
+  const handleApplyVoucher = () => applyCode(voucherCode);
+
+  const handleClearVoucher = () => {
+    setAppliedVoucher(null);
+    setVoucherCode("");
+    setVoucherError("");
   };
 
   const validateForm = () => {
@@ -104,7 +143,7 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
         window.location.href = res.data.paymentUrl;
       } else {
         toast.success("Đặt hàng thành công!", { id: toastId });
-        setCart([]); // Clear cart
+        setCart([]);
         onSuccess();
         onClose();
       }
@@ -119,8 +158,8 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div 
-        className="relative bg-card rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200" 
+      <div
+        className="relative bg-card rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-primary text-primary-foreground px-6 py-4 flex items-center justify-between">
@@ -128,8 +167,8 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
             <h2 style={{ fontFamily: "'Playfair Display', serif" }} className="text-xl font-bold">Thanh Toán</h2>
             <p className="text-primary-foreground/70 text-xs mt-0.5">Vui lòng kiểm tra kỹ thông tin trước khi đặt hàng</p>
           </div>
-          <button 
-            onClick={onClose} 
+          <button
+            onClick={onClose}
             className="w-8 h-8 rounded-full bg-primary-foreground/10 flex items-center justify-center text-primary-foreground hover:bg-primary-foreground/20 transition-colors"
           >
             <X size={18} />
@@ -146,35 +185,35 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-medium mb-1.5 text-muted-foreground">Người nhận</label>
-                <input 
-                  type="text" 
-                  value={form.name} 
-                  onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
+                <input
+                  type="text"
+                  value={form.name}
+                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                   placeholder="Nhập họ và tên người nhận"
-                  className="w-full text-sm px-4 py-2.5 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all" 
+                  className="w-full text-sm px-4 py-2.5 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1.5 text-muted-foreground">Số điện thoại liên hệ</label>
                 <div className="relative">
                   <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <input 
-                    type="tel" 
-                    value={form.phone} 
-                    onChange={e => setForm(p => ({ ...p, phone: e.target.value }))}
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
                     placeholder="09xx xxx xxx"
-                    className="w-full pl-10 pr-4 text-sm py-2.5 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all" 
+                    className="w-full pl-10 pr-4 text-sm py-2.5 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
                   />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1.5 text-muted-foreground">Địa chỉ nhận hàng (Chi tiết)</label>
-                <textarea 
-                  value={form.address} 
-                  onChange={e => setForm(p => ({ ...p, address: e.target.value }))}
+                <textarea
+                  value={form.address}
+                  onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
                   placeholder="Số nhà, Đường, Phường/Xã, Quận/Huyện, Tỉnh/Thành phố..."
                   rows={3}
-                  className="w-full text-sm px-4 py-2.5 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all resize-none" 
+                  className="w-full text-sm px-4 py-2.5 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all resize-none"
                 />
                 <p className="text-[10px] text-muted-foreground mt-1">Thông tin này sẽ được lưu lại cho lần mua hàng sau.</p>
               </div>
@@ -190,56 +229,102 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setForm(p => ({ ...p, paymentMethod: "COD" }))}
+                onClick={() => setForm((p) => ({ ...p, paymentMethod: "COD" }))}
                 className={`flex flex-col items-center justify-center gap-2 p-4 rounded-xl border-2 transition-all ${
-                  form.paymentMethod === "COD" 
-                    ? "border-accent bg-accent/5 text-accent" 
+                  form.paymentMethod === "COD"
+                    ? "border-accent bg-accent/5 text-accent"
                     : "border-border text-muted-foreground hover:border-accent/30 hover:bg-accent/5"
                 }`}
               >
                 <Banknote size={24} />
-                <span className="text-xs font-medium text-center">Thanh toán khi<br/>nhận hàng (COD)</span>
+                <span className="text-xs font-medium text-center">Thanh toán khi<br />nhận hàng (COD)</span>
               </button>
-              
+
               <button
                 type="button"
-                onClick={() => setForm(p => ({ ...p, paymentMethod: "PAYOS" }))}
+                onClick={() => setForm((p) => ({ ...p, paymentMethod: "PAYOS" }))}
                 className={`flex flex-col items-center justify-center gap-2 p-4 rounded-xl border-2 transition-all ${
-                  form.paymentMethod === "PAYOS" 
-                    ? "border-accent bg-accent/5 text-accent" 
+                  form.paymentMethod === "PAYOS"
+                    ? "border-accent bg-accent/5 text-accent"
                     : "border-border text-muted-foreground hover:border-accent/30 hover:bg-accent/5"
                 }`}
               >
                 <CreditCard size={24} />
-                <span className="text-xs font-medium text-center">Thanh toán<br/>Online (PayOS)</span>
+                <span className="text-xs font-medium text-center">Thanh toán<br />Online (PayOS)</span>
               </button>
             </div>
           </div>
 
           {/* Mã giảm giá */}
           <div>
-            <h3 className="text-sm font-semibold mb-4 flex items-center gap-2 border-b pb-2">
+            <h3 className="text-sm font-semibold mb-3 flex items-center gap-2 border-b pb-2">
+              <Ticket size={16} className="text-accent" />
               Mã giảm giá
             </h3>
             <div className="flex gap-2">
-              <input 
-                type="text" 
-                value={voucherCode} 
-                onChange={e => setVoucherCode(e.target.value.toUpperCase())}
+              <input
+                type="text"
+                value={voucherCode}
+                onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
                 placeholder="Nhập mã giảm giá..."
-                className="flex-1 text-sm px-4 py-2 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent uppercase" 
+                className="flex-1 text-sm px-4 py-2 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent uppercase"
               />
-              <button 
+              <button
+                type="button"
                 onClick={handleApplyVoucher}
                 className="px-4 py-2 bg-secondary text-foreground font-medium text-sm rounded-xl hover:bg-muted transition-colors"
               >
                 Áp dụng
               </button>
+              {appliedVoucher && (
+                <button
+                  type="button"
+                  onClick={handleClearVoucher}
+                  className="px-3 py-2 border border-border text-xs text-muted-foreground rounded-xl hover:bg-muted"
+                >
+                  Gỡ
+                </button>
+              )}
             </div>
+
+            {selectableVouchers.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                <p className="text-[11px] text-muted-foreground">Voucher khả dụng:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectableVouchers.map((v) => {
+                    const eligible = itemsAmount >= v.minOrderValue;
+                    const active = appliedVoucher?.code === v.code;
+                    const label = v.type === "PERCENT"
+                      ? `-${v.discountPercentage}%${v.maxDiscountAmount ? ` (tối đa ${v.maxDiscountAmount.toLocaleString("vi-VN")}đ)` : ""}`
+                      : `-${(v.discountAmount || 0).toLocaleString("vi-VN")}đ`;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        disabled={!eligible}
+                        onClick={() => applyCode(v.code)}
+                        title={eligible ? `Áp dụng ${v.code}` : `Đơn tối thiểu ${v.minOrderValue.toLocaleString("vi-VN")}đ`}
+                        className={`text-xs px-2.5 py-1.5 rounded-lg border text-left transition-all ${
+                          active
+                            ? "border-accent bg-accent/10 text-accent font-semibold"
+                            : eligible
+                            ? "border-border hover:border-accent/60 bg-background"
+                            : "border-border/50 opacity-45 cursor-not-allowed bg-muted/40"
+                        }`}
+                      >
+                        <span className="font-mono font-bold mr-1.5">{v.code}</span>
+                        <span className="text-[11px] text-muted-foreground">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {voucherError && <p className="text-xs text-red-500 mt-2">{voucherError}</p>}
             {appliedVoucher && (
               <p className="text-xs text-emerald-600 mt-2 font-medium">
-                Đã áp dụng mã {appliedVoucher.code} (Giảm {(appliedVoucher.discountAmount || 0).toLocaleString("vi-VN")} đ)
+                Đã áp dụng mã {appliedVoucher.code} (Giảm {discountAmount.toLocaleString("vi-VN")} đ)
               </p>
             )}
           </div>
@@ -252,8 +337,8 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
             </div>
             {appliedVoucher && (
               <div className="flex justify-between items-center text-sm text-emerald-600">
-                <span>Giảm giá:</span>
-                <span>- {(appliedVoucher.discountAmount || 0).toLocaleString("vi-VN")} đ</span>
+                <span>Giảm giá ({appliedVoucher.code}):</span>
+                <span>- {discountAmount.toLocaleString("vi-VN")} đ</span>
               </div>
             )}
             <div className="flex justify-between items-center border-t border-border pt-2 mt-1">
@@ -266,9 +351,9 @@ export function CheckoutModal({ cart, setCart, onClose, onSuccess }: CheckoutMod
         </div>
 
         <div className="p-4 border-t border-border bg-card">
-          <button 
-            onClick={handleCheckout} 
-            disabled={loading} 
+          <button
+            onClick={handleCheckout}
+            disabled={loading}
             className="w-full py-3.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2"
           >
             {loading ? "Đang xử lý..." : "Xác nhận Đặt Hàng"}

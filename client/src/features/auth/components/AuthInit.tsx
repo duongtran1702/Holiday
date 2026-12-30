@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { api } from '../../../core/utils/callApi';
-import { setCredentials } from '../store/authSlice';
+import { SESSION_HINT_KEY, setCredentials } from '../store/authSlice';
 
 import { Loader2 } from 'lucide-react';
 
@@ -12,6 +12,17 @@ export function AuthInit({ children }: Readonly<{ children: React.ReactNode }>) 
     const dispatch = useDispatch();
 
     useEffect(() => {
+        let hasHint = false;
+        try {
+            hasHint = localStorage.getItem(SESSION_HINT_KEY) === '1';
+        } catch {
+            hasHint = false;
+        }
+        if (!hasHint) {
+            setIsLoading(false);
+            return;
+        }
+
         const verifyToken = async () => {
             try {
                 // Try to refresh token silently using HTTP-Only cookie
@@ -35,7 +46,11 @@ export function AuthInit({ children }: Readonly<{ children: React.ReactNode }>) 
                     api.defaults.headers.common['Authorization'] = 'Bearer ' + newAccess;
                 }
             } catch (err) {
-                // Ignore error, user is simply not logged in
+                try {
+                    localStorage.removeItem(SESSION_HINT_KEY);
+                } catch {
+                    // ignore
+                }
             } finally {
                 setIsLoading(false);
                 refreshPromise = null;

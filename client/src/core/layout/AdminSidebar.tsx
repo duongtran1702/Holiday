@@ -1,139 +1,181 @@
-import { useLocation, useNavigate } from "react-router-dom";
-import { Package, Users, FileText, Tag, BarChart3, Lock, Shield, ShieldCheck, MessageCircle, Settings } from "lucide-react";
-import { AuthRole, PermSet } from "../types/index";
-import { countPerms } from "../utils/helpers";
-import { useState, useEffect } from "react";
-import { chatApi, useChatWebSocket } from "../../features/inbox";
-import { useSelector } from "react-redux";
+import { useState } from "react";
+import {
+  LayoutDashboard,
+  ShoppingCart,
+  Store,
+  Boxes,
+  RotateCcw,
+  CreditCard,
+  Percent,
+  MessageSquare,
+  Users,
+  UserCheck,
+  FileClock,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+  type LucideIcon,
+} from "lucide-react";
+import { NavLink } from "react-router-dom";
+import { PermSet, AuthRole, UserInfo } from "../types";
 
-type AdminTab = "overview" | "orders" | "products" | "agents" | "promotions" | "inbox" | "users";
+interface AdminSidebarProps {
+  userRole: AuthRole;
+  staffPerms: PermSet;
+  user: UserInfo | null;
+}
 
-export function AdminSidebar({ userRole, staffPerms, user }: Readonly<{ userRole: AuthRole; staffPerms: PermSet; user: any }>) {
+interface NavItem {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+  show: boolean;
+}
+
+interface NavSection {
+  title?: string;
+  items: NavItem[];
+}
+
+export function AdminSidebar({ userRole, staffPerms, user }: AdminSidebarProps) {
   const isAdmin = userRole === "admin";
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("admin_sidebar_collapsed") === "true");
 
-  const [unreadConvos, setUnreadConvos] = useState(0);
-  const token = useSelector((state: any) => state.auth.accessToken);
-
-  const fetchUnread = () => {
-    chatApi.getAllConversations().then(res => {
-      if (res?.data) {
-        const count = res.data.reduce((sum, c) => sum + c.unreadCount, 0);
-        setUnreadConvos(count);
-      }
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem("admin_sidebar_collapsed", String(next));
+      return next;
     });
   };
 
-  useEffect(() => {
-    if (token && (isAdmin || staffPerms["inbox"]?.view)) {
-      fetchUnread();
-    }
-  }, [token, isAdmin, staffPerms]);
+  const navSections: NavSection[] = [
+    {
+      items: [
+        { to: "/admin/dashboard", icon: LayoutDashboard, label: "Tổng quan", show: isAdmin || !!staffPerms.reports?.view },
+      ],
+    },
+    {
+      title: "Cửa hàng",
+      items: [
+        { to: "/admin/products", icon: Store, label: "Sản phẩm cửa hàng", show: isAdmin || !!staffPerms.products?.view },
+        { to: "/admin/orders", icon: ShoppingCart, label: "Đơn hàng", show: isAdmin || !!staffPerms.orders?.view },
+        { to: "/admin/promotions", icon: Percent, label: "Khuyến mãi", show: isAdmin || !!staffPerms.promotions?.view },
+        { to: "/admin/payments", icon: CreditCard, label: "Thanh toán & Hoàn tiền", show: isAdmin || !!staffPerms.payments?.view },
+      ],
+    },
+    {
+      title: "Kho hàng",
+      items: [
+        { to: "/admin/inventory", icon: Boxes, label: "Tồn kho & Biến động", show: isAdmin || !!staffPerms.products?.view || !!staffPerms.inventory?.view },
+        { to: "/admin/returns", icon: RotateCcw, label: "Đổi trả & Nhập hoàn", show: isAdmin || !!staffPerms.returns?.view },
+      ],
+    },
+    {
+      title: "Khách hàng & Hỗ trợ",
+      items: [
+        { to: "/admin/inbox", icon: MessageSquare, label: "Hộp thư & AI", show: isAdmin || !!staffPerms.inbox?.view },
+        { to: "/admin/customers", icon: UserCheck, label: "Khách hàng", show: isAdmin },
+      ],
+    },
+    {
+      title: "Hệ thống & Nhân sự",
+      items: [
+        { to: "/admin/users", icon: Users, label: "Nhân sự & Phân quyền", show: isAdmin },
+        { to: "/admin/audit-logs", icon: FileClock, label: "Nhật ký kiểm toán", show: isAdmin },
+      ],
+    },
+    {
+      title: "Cá nhân",
+      items: [
+        { to: "/admin/settings", icon: Settings, label: "Hồ sơ & Bảo mật", show: true },
+      ],
+    },
+  ]
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => item.show),
+    }))
+    .filter((section) => section.items.length > 0);
 
-  // Subscribe to updates globally in sidebar
-  useChatWebSocket({ 
-    token, 
-    conversationId: null,
-    onAdminUpdate: () => fetchUnread() 
-  });
+  const staffInitials = isAdmin
+    ? (user?.fullName ? user.fullName[0] : "A")
+    : (user?.fullName ? user.fullName[0] : "S");
+  const staffName = user?.fullName || (isAdmin ? "Admin User" : "Staff");
+  const staffBadge = isAdmin ? "Quản trị viên" : "Nhân viên";
 
-  const ALL_NAV = [
-    { key: "dashboard" as AdminTab, icon: BarChart3, label: "Tổng quan", permKey: "reports" },
-    { key: "orders" as AdminTab, icon: FileText, label: "Đơn hàng", permKey: "orders" },
-    { key: "products" as AdminTab, icon: Package, label: "Sản phẩm & Kho", permKey: "products" },
-    { key: "agents" as AdminTab, icon: Users, label: "Quản lý Đại lý", permKey: "agents" },
-    { key: "promotions" as AdminTab, icon: Tag, label: "Khuyến mãi", permKey: "promotions" },
-    { key: "inbox" as AdminTab, icon: MessageCircle, label: "Hỗ trợ Khách hàng", permKey: "inbox" },
-  ];
-
-  const visibleNav = isAdmin
-    ? ALL_NAV
-    : ALL_NAV.filter(item => !!staffPerms[item.permKey]?.view);
-
-  const staffInfo = isAdmin
-    ? { initials: user?.fullName ? user.fullName[0] : "A", name: user?.fullName || "Admin User", role: "Quản trị viên (Admin)" }
-    : { initials: user?.fullName ? user.fullName[0] : "T", name: user?.fullName || "Nhân viên", role: "Chuyên viên QHKH" };
-
-  const permCount = isAdmin ? "Toàn quyền" : `${countPerms(staffPerms)} quyền`;
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `w-full flex items-center ${collapsed ? "justify-center px-2" : "gap-2.5 px-2.5"} py-2 rounded-lg text-[13px] transition-colors ${
+      isActive
+        ? "bg-accent text-accent-foreground font-medium shadow-xs"
+        : "text-white/75 hover:text-white hover:bg-white/10"
+    }`;
 
   return (
-    <aside className="w-56 bg-primary text-primary-foreground flex flex-col shrink-0">
-      <div className="px-4 py-4 border-b border-primary-foreground/10">
-        <p style={{ fontFamily: "'Playfair Display', serif" }} className="text-sm font-bold italic">Holiday Fashion</p>
-        <div className="flex items-center gap-1.5 mt-1">
-          <p className="text-primary-foreground/30 text-xs uppercase tracking-widest" style={{ fontFamily: "'DM Mono', monospace" }}>
-            {isAdmin ? "Admin" : "Staff Portal"}
-          </p>
-          {!isAdmin && (
-            <span className="text-xs bg-accent/20 text-accent px-1.5 py-0.5 rounded font-medium">{permCount}</span>
+    <aside className={`sticky top-0 h-screen ${collapsed ? "w-16" : "w-64"} bg-primary text-primary-foreground flex flex-col shrink-0 border-r border-white/10 transition-all duration-200`}>
+      <div className={`${collapsed ? "px-2 py-4" : "px-5 py-5"} border-b border-white/10 flex items-center ${collapsed ? "flex-col gap-2" : "justify-between gap-2"}`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center shrink-0">
+            <span style={{ fontFamily: "var(--font-display)" }} className="text-white font-bold text-base italic">H</span>
+          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <p style={{ fontFamily: "var(--font-display)" }} className="font-bold text-lg leading-none italic">Holiday</p>
+              <p className="text-[11px] text-white/60 mt-0.5 truncate">{isAdmin ? "Bảng điều khiển Admin" : "Cổng Nhân viên"}</p>
+            </div>
           )}
         </div>
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          title={collapsed ? "Mở rộng menu" : "Thu gọn menu"}
+          aria-label={collapsed ? "Mở rộng menu" : "Thu gọn menu"}
+          className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+        >
+          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+        </button>
       </div>
 
-      {!isAdmin && (
-        <div className="mx-3 mt-3 p-2.5 bg-amber-500/10 border border-amber-400/20 rounded-lg">
-          <div className="flex items-center gap-1.5 mb-1">
-            <Shield size={11} className="text-amber-400" />
-            <span className="text-xs text-amber-300 font-semibold uppercase tracking-wider">Nhân viên</span>
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Điều hướng quản trị">
+        {navSections.map((section, idx) => (
+          <div key={section.title || `section-${idx}`} className={idx > 0 ? "pt-2.5 mt-2 border-t border-white/10 space-y-1" : "space-y-1"}>
+            {section.title && !collapsed && (
+              <div className="pt-1 pb-1 px-3">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-white/45">
+                  {section.title}
+                </p>
+              </div>
+            )}
+            {section.items.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={navLinkClass}
+                title={item.label}
+              >
+                <item.icon size={15} className="shrink-0" />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </NavLink>
+            ))}
           </div>
-          <p className="text-xs text-primary-foreground/50 leading-relaxed">
-            Menu hiển thị theo quyền được Admin cấp. Liên hệ Admin để mở thêm quyền.
-          </p>
-        </div>
-      )}
-
-      <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto">
-        {visibleNav.map(item => {
-          const isActive = location.pathname.includes(item.key);
-          return (
-            <button key={item.key} onClick={() => navigate(`/admin/${item.key}`)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${isActive ? "bg-accent text-white" : "text-primary-foreground/60 hover:text-primary-foreground hover:bg-white/10"}`}>
-              <item.icon size={15} />
-              <span className="flex-1">{item.label}</span>
-              {item.key === "inbox" && unreadConvos > 0 && (
-                <span className="bg-destructive text-white text-xs w-4 h-4 rounded-full flex items-center justify-center font-bold shrink-0">{unreadConvos}</span>
-              )}
-            </button>
-          )
-        })}
-
-        {isAdmin && (
-          <>
-            <div className="px-3 pt-3 pb-1">
-              <p className="text-primary-foreground/25 text-xs uppercase tracking-widest" style={{ fontFamily: "'DM Mono', monospace" }}>Nội bộ</p>
-            </div>
-            <button onClick={() => navigate("/admin/users")}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${location.pathname.includes("users") ? "bg-accent text-white" : "text-primary-foreground/60 hover:text-primary-foreground hover:bg-white/10"}`}>
-              <ShieldCheck size={15} />NV & Phân quyền
-            </button>
-            <button onClick={() => navigate("/admin/customers")}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${location.pathname.includes("customers") ? "bg-accent text-white" : "text-primary-foreground/60 hover:text-primary-foreground hover:bg-white/10"}`}>
-              <Users size={15} />Khách hàng
-            </button>
-          </>
-        )}
-
-        {!isAdmin && visibleNav.length === 0 && (
-          <div className="px-3 py-6 text-center">
-            <Lock size={22} className="text-primary-foreground/20 mx-auto mb-2" />
-            <p className="text-xs text-primary-foreground/30">Chưa được cấp quyền xem bất kỳ module nào.</p>
-          </div>
-        )}
+        ))}
       </nav>
 
-      <div className="px-3 py-3 border-t border-primary-foreground/10">
-        <div className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer group" onClick={() => navigate("/admin/settings")}>
-          <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isAdmin ? "bg-accent" : "bg-amber-500/70"}`}>
-            {staffInfo.initials}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium truncate">{staffInfo.name}</p>
-            <p className="text-[10px] text-primary-foreground/50 truncate mt-0.5">{staffInfo.role}</p>
-          </div>
-          <div className="text-primary-foreground/40 group-hover:text-primary-foreground transition-colors">
-            <Settings size={16} />
-          </div>
+      <div className={`${collapsed ? "p-2.5" : "p-3.5"} border-t border-white/10`}>
+        <div className={`flex items-center ${collapsed ? "justify-center" : "gap-2.5"}`}>
+          {user?.avatarUrl ? (
+            <img src={user.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover shrink-0 border border-white/20" />
+          ) : (
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 ${isAdmin ? "bg-accent" : "bg-amber-600"}`}>
+              {staffInitials}
+            </div>
+          )}
+          {!collapsed && (
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold truncate">{staffName}</p>
+              <p className="text-[11px] text-white/60 truncate">{staffBadge}</p>
+            </div>
+          )}
         </div>
       </div>
     </aside>

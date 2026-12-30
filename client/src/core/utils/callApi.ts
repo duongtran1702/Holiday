@@ -36,11 +36,28 @@ const processQueue = (error: any, token: string | null = null) => {
     failedQueue = [];
 };
 
+const PUBLIC_AUTH_PATHS = [
+    '/auth/login',
+    '/auth/register',
+    '/auth/refresh',
+    '/auth/google',
+    '/auth/verify-2fa',
+    '/auth/verify-email',
+    '/auth/resend-verification',
+    '/auth/forgot-password',
+    '/auth/reset-password',
+];
+
+const isPublicAuthUrl = (url?: string) =>
+    !!url && PUBLIC_AUTH_PATHS.some((path) => url.includes(path));
+
 api.interceptors.request.use(
     (config) => {
-        const token = store.getState().auth.accessToken;
-        if (token && config.headers) {
-            config.headers.Authorization = `Bearer ${token}`;
+        if (!isPublicAuthUrl(config.url)) {
+            const token = store.getState().auth.accessToken;
+            if (token && config.headers) {
+                config.headers.Authorization = `Bearer ${token}`;
+            }
         }
         return config;
     },
@@ -51,7 +68,7 @@ api.interceptors.response.use(
     (response) => response.data,
     async (error) => {
         const originalRequest = error.config;
-        const isAuthEndpoint = originalRequest.url === '/auth/login' || originalRequest.url === '/auth/google' || originalRequest.url === '/auth/refresh';
+        const isAuthEndpoint = isPublicAuthUrl(originalRequest?.url);
         
         if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
             if (isRefreshing) {
@@ -109,5 +126,13 @@ export const callApi = async <T = any>(endpoint: string, method: Method = 'GET',
         method,
         data,
         ...config
+    });
+};
+
+export const uploadMediaFile = (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return callApi<{ mediaUrl: string }>('/media/upload', 'POST', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
     });
 };

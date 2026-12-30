@@ -122,7 +122,7 @@ export function AdminUsers() {
                         {total} quyền
                       </span>
                       {(() => {
-                        const shortLabels: Record<string, string> = { products: "Sản phẩm", inventory: "Kho", orders: "Đơn hàng", agents: "Đại lý", debts: "Công nợ", promotions: "Voucher", reports: "Báo cáo", inbox: "CSKH" };
+                        const shortLabels: Record<string, string> = { products: "Sản phẩm", inventory: "Kho", orders: "Đơn hàng", payments: "Thanh toán", returns: "Đổi trả", promotions: "Voucher", reports: "Báo cáo", inbox: "CSKH" };
                         return modules.slice(0, 2).map(m => (
                           <span key={m.key} className="text-[11px] text-muted-foreground bg-muted border border-border px-1.5 py-0.5 rounded whitespace-nowrap">{shortLabels[m.key] || m.key}</span>
                         ));

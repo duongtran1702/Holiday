@@ -3,15 +3,12 @@ import { PermSet } from "../../types/index";
 import { PERMISSION_MODULES } from "../../utils/permissions";
 
 export function PermissionMatrix({ perms, onChange, readOnly }: { perms: PermSet; onChange?: (p: PermSet) => void; readOnly?: boolean }) {
-  const ACTION_LABELS: Record<string, string> = { view: "Xem", create: "Thêm", update: "Sửa", delete: "Xóa" };
-  const ALL_ACTIONS = ["view", "create", "update", "delete"] as const;
+  const ACTION_LABELS: Record<string, string> = { view: "Xem", create: "Thêm", update: "Sửa", delete: "Xóa", reply: "Phản hồi" };
+  const ALL_ACTIONS = ["view", "create", "update", "delete", "reply"] as const;
 
   const toggle = (mod: string, action: string) => {
     if (readOnly || !onChange) return;
     const updated = { ...perms, [mod]: { ...perms[mod], [action]: !perms[mod]?.[action] } };
-    if (!updated[mod]["view"] && action !== "view") {
-      // auto-check view when enabling other perms
-    }
     onChange(updated);
   };
 

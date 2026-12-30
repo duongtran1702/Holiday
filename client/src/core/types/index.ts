@@ -1,7 +1,7 @@
 export * from './chat';
 export type AppScreen = "auth-login-user" | "auth-login-admin" | "auth-register" | "app";
 
-export type AuthRole = "customer" | "agent" | "admin" | "staff" | null;
+export type AuthRole = "customer" | "admin" | "staff" | null;
 
 export type PermSet = Record<string, Record<string, boolean>>;
 
@@ -48,6 +48,15 @@ export interface ApiResponse<T> {
     code: number;
     message: string;
     data: T;
+}
+
+export interface PageResponse<T> {
+    content: T[];
+    totalElements: number;
+    totalPages: number;
+    number: number;
+    size: number;
+    last?: boolean;
 }
 
 export interface CartItem {

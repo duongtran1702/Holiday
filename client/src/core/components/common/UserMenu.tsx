@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { User, Lock, LogOut, Settings, ChevronDown } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { User, Lock, LogOut, Settings, ChevronDown, LogIn } from "lucide-react";
 import { useSelector } from "react-redux";
 import { RootState } from "../../store/store";
 
 export function UserMenu({ onOpenProfile, onLogout }: { onOpenProfile: () => void; onLogout?: () => void }) {
+  const navigate = useNavigate();
   const user = useSelector((state: RootState) => state.auth.user);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -12,6 +14,22 @@ export function UserMenu({ onOpenProfile, onLogout }: { onOpenProfile: () => voi
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
+
+  if (!user) {
+    return (
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => navigate("/login", { state: { from: "/b2c" } })}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+        >
+          <LogIn size={13} />
+          Đăng nhập
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen(v => !v)} className="flex items-center gap-1.5 p-1.5 rounded-lg hover:bg-muted transition-colors">

@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Client, IMessage, StompSubscription } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
+import { toast } from 'sonner';
 import { chatApi } from '../services/chat.api';
-import { MessageDTO, MessageRequest } from '../../../core/types';
+import { AttachedOrderDTO, ContentType, MessageDTO, MessageRequest } from '../../../core/types';
+import { store } from '../../../core/store/store';
 
 interface UseChatOptions {
   token: string | null;
@@ -26,9 +28,12 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
   const subscriptionRef = useRef<StompSubscription | null>(null);
   const typingSubRef = useRef<StompSubscription | null>(null);
   const readSubRef = useRef<StompSubscription | null>(null);
+  const errorSubRef = useRef<StompSubscription | null>(null);
   const presenceSubRef = useRef<StompSubscription | null>(null);
   const isViewingRef = useRef(isViewing);
   const userIdRef = useRef(userId);
+  const conversationIdRef = useRef(conversationId);
+  conversationIdRef.current = conversationId;
 
   useEffect(() => {
     userIdRef.current = userId;
@@ -36,6 +41,8 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
   const typingTimeoutsRef = useRef<{ [key: string]: ReturnType<typeof setTimeout> }>({});
   const markAsReadTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onNewMessageRef = useRef(onNewMessage);
+  const onAdminUpdateRef = useRef(onAdminUpdate);
+  onAdminUpdateRef.current = onAdminUpdate;
 
   useEffect(() => {
     onNewMessageRef.current = onNewMessage;
@@ -68,9 +75,9 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
     }
   }, [conversationId, token]);
 
-  // Load initial presence
+  // Load initial presence (chỉ phía Admin/Staff có quyền VIEW_INBOX)
   useEffect(() => {
-    if (token) {
+    if (token && onAdminUpdateRef.current) {
       chatApi.getPresence().then(res => {
         if (res?.data) {
           const initPresence: Record<string, { online: boolean }> = {};
@@ -92,15 +99,19 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
 
   // Connect STOMP
   useEffect(() => {
-    // Tạm thời vô hiệu hóa WebSocket vì Backend chưa code tính năng này
-    // Tránh việc spam lỗi kết nối (CORS/401) lên console mỗi 5 giây
-    // if (true) return;
-
     if (!token) return;
 
     const wsUrl = import.meta.env.VITE_WS_URL || 'http://localhost:8080/ws-chat';
     const client = new Client({
       webSocketFactory: () => new SockJS(wsUrl),
+      beforeConnect: () => {
+        const latestToken = store.getState().auth.accessToken || token;
+        if (latestToken) {
+          client.connectHeaders = {
+            Authorization: `Bearer ${latestToken}`
+          };
+        }
+      },
       connectHeaders: {
         Authorization: `Bearer ${token}`
       },
@@ -112,12 +123,13 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
 
     client.onConnect = () => {
       setIsConnected(true);
+      const currentConvId = conversationIdRef.current;
       // If we have an active conversation, subscribe to it immediately after connecting
-      if (conversationId) {
-        subscribeToConversation(client, conversationId);
+      if (currentConvId) {
+        subscribeToConversation(client, currentConvId);
         
         // Fetch missed messages on reconnect
-        chatApi.getMessages(conversationId).then(res => {
+        chatApi.getMessages(currentConvId).then(res => {
           if (res?.data) {
              const fetched = res.data.reverse();
              setMessages(prev => {
@@ -128,9 +140,9 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
           }
         }).catch(err => console.error("Failed to sync messages:", err));
       }
-      if (onAdminUpdate) {
+      if (onAdminUpdateRef.current) {
         client.subscribe('/topic/admin/conversations', () => {
-          onAdminUpdate();
+          onAdminUpdateRef.current?.();
         });
       }
       
@@ -184,33 +196,36 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
         readSubRef.current.unsubscribe();
         readSubRef.current = null;
       }
+      if (errorSubRef.current) {
+        errorSubRef.current.unsubscribe();
+        errorSubRef.current = null;
+      }
     };
   }, [conversationId]);
 
   const subscribeToConversation = (client: Client, convId: string) => {
-    // Unsubscribe from previous if exists
-    if (subscriptionRef.current) {
-      subscriptionRef.current.unsubscribe();
-    }
-    if (typingSubRef.current) {
-      typingSubRef.current.unsubscribe();
-    }
-    if (readSubRef.current) {
-      readSubRef.current.unsubscribe();
-    }
-    
+    if (subscriptionRef.current) subscriptionRef.current.unsubscribe();
+    if (typingSubRef.current) typingSubRef.current.unsubscribe();
+    if (readSubRef.current) readSubRef.current.unsubscribe();
+    if (errorSubRef.current) errorSubRef.current.unsubscribe();
+
     subscriptionRef.current = client.subscribe(`/topic/conversation/${convId}`, (msg: IMessage) => {
       const newMsg: MessageDTO = JSON.parse(msg.body);
-      
+
       if (onNewMessageRef.current) {
         onNewMessageRef.current(newMsg);
       }
-      
+
       setMessages(prev => {
         if (prev.some(m => m.id === newMsg.id)) return prev;
 
-        // Replace optimistic message
-        const tempIndex = prev.findIndex(m => m.id.startsWith('temp-') && m.content === newMsg.content);
+        const tempIndex = prev.findIndex(
+          m =>
+            m.id.startsWith('temp-') &&
+            m.content === newMsg.content &&
+            m.contentType === newMsg.contentType &&
+            (m.mediaUrl || '') === (newMsg.mediaUrl || '')
+        );
         if (tempIndex !== -1) {
           const updated = [...prev];
           updated[tempIndex] = newMsg;
@@ -220,9 +235,19 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
         return [...prev, newMsg];
       });
 
-      // Acknowledge read if we are viewing it
       if (isViewingRef.current) {
         triggerMarkAsRead(convId);
+      }
+    });
+
+    errorSubRef.current = client.subscribe(`/topic/conversation/${convId}/errors`, (msg: IMessage) => {
+      try {
+        const errPayload = JSON.parse(msg.body);
+        if (errPayload?.message) {
+          toast.error(errPayload.message);
+        }
+      } catch {
+        // Bỏ qua frame lỗi không parse được
       }
     });
 
@@ -262,14 +287,20 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
     });
   };
 
-  const sendMessage = useCallback((content: string, contentType: "TEXT" | "IMAGE" | "FILE" = "TEXT", mediaUrl?: string) => {
+  const sendMessage = useCallback((
+    content: string,
+    contentType: ContentType = "TEXT",
+    mediaUrl?: string,
+    attachedOrder?: AttachedOrderDTO
+  ) => {
     if (!clientRef.current || !clientRef.current.connected || !conversationId) return;
 
     const request: MessageRequest = {
       conversationId,
       content,
       contentType,
-      mediaUrl
+      mediaUrl,
+      attachedOrder
     };
 
     clientRef.current.publish({
@@ -287,6 +318,7 @@ export function useChatWebSocket({ token, conversationId, onAdminUpdate, onNewMe
       content,
       contentType,
       mediaUrl,
+      attachedOrder,
       status: "SENT",
       createdAt: new Date().toISOString()
     };

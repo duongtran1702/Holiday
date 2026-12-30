@@ -1,6 +1,20 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { AuthRole, UserInfo } from '../../../core/types/index';
 
+export const SESSION_HINT_KEY = 'holiday_has_session';
+
+const setSessionHint = (active: boolean) => {
+    try {
+        if (active) {
+            localStorage.setItem(SESSION_HINT_KEY, '1');
+        } else {
+            localStorage.removeItem(SESSION_HINT_KEY);
+        }
+    } catch {
+        // Bỏ qua nếu trình duyệt chặn storage
+    }
+};
+
 interface AuthState {
     userRole: AuthRole | null;
     user: UserInfo | null;
@@ -24,12 +38,14 @@ const authSlice = createSlice({
             state.user = action.payload.user;
             state.accessToken = action.payload.accessToken;
             state.isAuthenticated = true;
+            setSessionHint(true);
         },
         logout: (state) => {
             state.userRole = null;
             state.user = null;
             state.accessToken = null;
             state.isAuthenticated = false;
+            setSessionHint(false);
         },
         updateUser: (state, action: PayloadAction<UserInfo>) => {
             if (state.user) {

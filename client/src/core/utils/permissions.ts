@@ -2,13 +2,13 @@ import { PermSet } from "../types";
 
 export const PERMISSION_MODULES = [
   { key: "products", label: "Quản lý Sản phẩm", actions: ["view", "create", "update", "delete"] as const },
-  { key: "inventory", label: "Quản lý Tồn kho", actions: ["view", "create", "update"] as const },
-  { key: "orders", label: "Quản lý Đơn hàng B2C & B2B", actions: ["view", "create", "update", "delete"] as const },
-  { key: "agents", label: "Quản lý Đại lý & Duyệt hồ sơ", actions: ["view", "create", "update", "delete"] as const },
-  { key: "debts", label: "Quản lý Công nợ", actions: ["view", "update"] as const },
+  { key: "inventory", label: "Quản lý Tồn kho", actions: ["view", "update"] as const },
+  { key: "orders", label: "Quản lý Đơn hàng", actions: ["view", "update"] as const },
+  { key: "payments", label: "Thanh toán & Hoàn tiền", actions: ["view", "update"] as const },
+  { key: "returns", label: "Quản lý Đổi trả", actions: ["view", "update"] as const },
   { key: "promotions", label: "Tạo Mã Khuyến mãi (Voucher)", actions: ["view", "create", "update", "delete"] as const },
   { key: "reports", label: "Báo cáo Thống kê & Doanh thu", actions: ["view"] as const },
-  { key: "inbox", label: "Hỗ trợ Khách hàng (Live Chat)", actions: ["view", "create"] as const },
+  { key: "inbox", label: "Hỗ trợ Khách hàng (Live Chat)", actions: ["view", "reply"] as const },
 ];
 
 export const defaultPerms = (): PermSet =>

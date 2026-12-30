@@ -7,20 +7,20 @@ import { InputField } from "./InputField";
 import { PermissionMatrix } from "./PermissionMatrix";
 
 const LOCAL_PRESETS: Record<string, PermSet> = {
-  "Kế toán": { ...defaultPerms(), debts: { view: true, update: true }, reports: { view: true } },
-  "Nhân viên Kho": { ...defaultPerms(), inventory: { view: true, create: true, update: true }, orders: { view: true, create: false, update: true, delete: false } },
-  "Sales": { ...defaultPerms(), orders: { view: true, create: true, update: true, delete: false }, agents: { view: true, create: false, update: true, delete: false }, promotions: { view: true, create: true, update: true, delete: false }, inbox: { view: true, create: true } },
-  "CSKH": { ...defaultPerms(), inbox: { view: true, create: true }, orders: { view: true, create: false, update: false, delete: false }, promotions: { view: true, create: false, update: false, delete: false } },
-  "Quản lý (Full)": { 
-    ...defaultPerms(), 
+  "Kế toán": { ...defaultPerms(), payments: { view: true, update: true }, reports: { view: true } },
+  "Nhân viên Kho": { ...defaultPerms(), inventory: { view: true, update: true }, orders: { view: true, update: true } },
+  "Sales": { ...defaultPerms(), orders: { view: true, update: true }, promotions: { view: true, create: true, update: true, delete: false }, inbox: { view: true, reply: true } },
+  "CSKH": { ...defaultPerms(), inbox: { view: true, reply: true }, orders: { view: true, update: false }, returns: { view: true, update: true }, promotions: { view: true, create: false, update: false, delete: false } },
+  "Quản lý (Full)": {
+    ...defaultPerms(),
     products: { view: true, create: true, update: true, delete: true },
-    inventory: { view: true, create: true, update: true },
-    orders: { view: true, create: true, update: true, delete: true },
-    agents: { view: true, create: true, update: true, delete: true },
-    debts: { view: true, update: true },
+    inventory: { view: true, update: true },
+    orders: { view: true, update: true },
+    payments: { view: true, update: true },
+    returns: { view: true, update: true },
     promotions: { view: true, create: true, update: true, delete: true },
     reports: { view: true },
-    inbox: { view: true, create: true }
+    inbox: { view: true, reply: true }
   }
 };
 
@@ -88,8 +88,8 @@ export function StaffPermModal({ staff, onSave, onClose }: {
                   return (
                     <button key={preset} onClick={() => applyPreset(preset as any)}
                       className={`text-xs px-3 py-1.5 border rounded-lg transition-colors font-medium ${
-                        isActive 
-                          ? "border-accent bg-accent/10 text-accent" 
+                        isActive
+                          ? "border-accent bg-accent/10 text-accent"
                           : "border-border bg-card hover:border-accent hover:text-accent"
                       }`}>
                       {preset}

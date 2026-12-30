@@ -1,4 +1,4 @@
-import { callApi } from '../../../core/utils/callApi';
+import { callApi, uploadMediaFile } from '../../../core/utils/callApi';
 import { ConversationDTO, MessageDTO, ApiResponse } from '../../../core/types';
 
 export const chatApi = {
@@ -18,9 +18,10 @@ export const chatApi = {
     markAsRead: (conversationId: string) => {
         return callApi<ApiResponse<void>>(`/chat/${conversationId}/read`, 'POST');
     },
-    sendBotReply: (conversationId: string, content: string) => {
-        return callApi<ApiResponse<MessageDTO>>(`/chat/${conversationId}/bot-reply`, 'POST', { content, contentType: 'TEXT' });
+    toggleAiAssistant: (conversationId: string, aiEnabled: boolean) => {
+        return callApi<ApiResponse<ConversationDTO>>(`/chat/${conversationId}/ai`, 'PATCH', { aiEnabled });
     },
+    uploadChatImage: uploadMediaFile,
     getPresence: () => {
         return callApi<ApiResponse<string[]>>(`/chat/presence`, 'GET');
     }

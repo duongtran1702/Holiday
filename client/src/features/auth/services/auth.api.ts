@@ -17,10 +17,7 @@ export const authApi = {
     resendVerification: (data: { email: string }) => {
         return callApi<ApiResponse<void>>('/auth/resend-verification', 'POST', data);
     },
-    registerAgent: (data: any) => {
-        return callApi<ApiResponse<AuthResponse>>('/auth/register/agent', 'POST', data);
-    },
-    loginWithGoogle: (data: { accessToken: string }) => {
+    loginWithGoogle: (data: { idToken: string }) => {
         return callApi<ApiResponse<AuthResponse>>('/auth/google', 'POST', data);
     },
     logout: () => {

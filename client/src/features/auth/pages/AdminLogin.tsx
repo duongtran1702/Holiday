@@ -1,4 +1,4 @@
-import { Lock, ArrowRight, Mail, ShieldCheck, AlertCircle, Smartphone, RotateCcw } from "lucide-react";
+import { Lock, ArrowRight, Mail, ShieldCheck, AlertCircle, Smartphone, RotateCcw, RefreshCw } from "lucide-react";
 import { InputField } from "../../../core/components/common/InputField";
 import { AuthLayout } from "../../../core/layout/AuthLayout";
 import { useNavigate } from "react-router-dom";
@@ -12,6 +12,8 @@ export function AdminLoginPage() {
     adminStep, setAdminStep,
     otp, 
     adminError, setAdminError,
+    adminLoading,
+    resendingOtp,
     failCount, setFailCount,
     countdown, 
     otpRefs,
@@ -65,9 +67,9 @@ export function AdminLoginPage() {
                   <span className="text-xs text-destructive ml-1">{failCount}/5</span>
                 </div>
               )}
-              <button onClick={handleAdminCreds}
-                className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all flex items-center justify-center gap-2">
-                Tiếp tục <ArrowRight size={14} />
+              <button onClick={handleAdminCreds} disabled={adminLoading}
+                className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all disabled:opacity-60 flex items-center justify-center gap-2">
+                {adminLoading ? <><RefreshCw size={14} className="animate-spin" /> Đang xác thực...</> : <>Tiếp tục <ArrowRight size={14} /></>}
               </button>
               <p className="text-center text-sm text-muted-foreground mt-6">
                 Nhầm lẫn?{" "}
@@ -124,9 +126,9 @@ export function AdminLoginPage() {
                 </div>
               )}
 
-              <button onClick={handleOtpVerify} disabled={otp.join("").length < 6}
+              <button onClick={handleOtpVerify} disabled={otp.join("").length < 6 || adminLoading}
                 className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-semibold text-sm hover:bg-primary/90 transition-all disabled:opacity-40 flex items-center justify-center gap-2">
-                <ShieldCheck size={15} /> Xác thực & Đăng nhập
+                {adminLoading ? <><RefreshCw size={14} className="animate-spin" /> Đang xác thực...</> : <><ShieldCheck size={15} /> Xác thực & Đăng nhập</>}
               </button>
 
               <div className="flex items-center justify-between text-sm">
@@ -135,7 +137,7 @@ export function AdminLoginPage() {
                 </button>
                 {countdown > 0
                   ? <span className="text-xs text-muted-foreground">Gửi lại mã ({countdown}s)</span>
-                  : <button onClick={handleResendOtp} className="text-xs text-accent hover:underline">Gửi lại mã OTP</button>
+                  : <button onClick={handleResendOtp} disabled={resendingOtp} className="text-xs text-accent hover:underline disabled:opacity-50">{resendingOtp ? "Đang gửi..." : "Gửi lại mã OTP"}</button>
                 }
               </div>
             </div>

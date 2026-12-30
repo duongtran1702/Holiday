@@ -4,6 +4,7 @@ import { atminDispatch } from '../../../core/store/reduxHook';
 import { setCredentials } from '../store/authSlice';
 import { authApi } from '../services/auth.api';
 import { AuthRole } from '../../../core/types/index';
+import { extractCooldownSeconds } from '../../../core/utils/helpers';
 
 export const useAdminLogin = () => {
     const navigate = useNavigate();
@@ -14,9 +15,12 @@ export const useAdminLogin = () => {
     const [otp, setOtp] = useState(["", "", "", "", "", ""]);
     const [challengeId, setChallengeId] = useState<string | undefined>(undefined);
     const [adminError, setAdminError] = useState("");
+    const [adminLoading, setAdminLoading] = useState(false);
+    const [resendingOtp, setResendingOtp] = useState(false);
     const [failCount, setFailCount] = useState(0);
     const [countdown, setCountdown] = useState(0);
     const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+    const inFlightRef = useRef(false);
 
     useEffect(() => {
         if (countdown <= 0) return;
@@ -25,14 +29,17 @@ export const useAdminLogin = () => {
     }, [countdown]);
 
     const handleAdminCreds = async () => {
+        if (inFlightRef.current || adminLoading) return;
         setAdminError("");
         if (!adminEmail.trim() || !adminPw.trim()) { setAdminError("Vui lòng nhập đầy đủ thông tin."); return; }
         const emailRegex = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
         if (!emailRegex.test(adminEmail.trim())) { setAdminError("Định dạng email không hợp lệ."); return; }
         if (failCount >= 5) { setAdminStep("locked"); setCountdown(1800); return; }
 
+        inFlightRef.current = true;
+        setAdminLoading(true);
         try {
-            const response = await authApi.login({ email: adminEmail, password: adminPw, portal: 'admin' });
+            const response = await authApi.login({ email: adminEmail.trim(), password: adminPw, portal: 'admin' });
             const { user, require2fa, accessToken } = response.data;
             
             const roleStr = user.role?.toLowerCase() as AuthRole;
@@ -50,28 +57,45 @@ export const useAdminLogin = () => {
                 navigate("/admin");
             }
         } catch (err: any) {
+            const errMsg = err.response?.data?.message;
+            const waitSec = extractCooldownSeconds(errMsg);
+            if (waitSec !== null) {
+                setCountdown(waitSec);
+                setAdminError(errMsg);
+                return;
+            }
             const next = failCount + 1;
             setFailCount(next);
             if (next >= 5) { setAdminStep("locked"); setCountdown(1800); return; }
-            setAdminError(err.response?.data?.message || `Sai thông tin đăng nhập. Còn ${5 - next} lần thử.`);
+            setAdminError(errMsg || `Sai thông tin đăng nhập. Còn ${5 - next} lần thử.`);
+        } finally {
+            inFlightRef.current = false;
+            setAdminLoading(false);
         }
     };
 
     const handleResendOtp = async () => {
+        if (countdown > 0 || inFlightRef.current || resendingOtp) return;
         setAdminError("");
-        if (countdown > 0) return;
+        inFlightRef.current = true;
+        setResendingOtp(true);
         setCountdown(60);
         
         try {
-            const response = await authApi.login({ email: adminEmail, password: adminPw, portal: 'admin' });
+            const response = await authApi.login({ email: adminEmail.trim(), password: adminPw, portal: 'admin' });
             if ((response.data as any)?.challengeId) {
                 setChallengeId((response.data as any).challengeId);
             }
             setOtp(["", "", "", "", "", ""]);
             otpRefs.current[0]?.focus();
         } catch (err: any) {
-            setCountdown(0);
-            setAdminError(err.response?.data?.message || "Không thể gửi lại mã OTP.");
+            const errMsg = err.response?.data?.message;
+            const waitSec = extractCooldownSeconds(errMsg);
+            setCountdown(waitSec ?? 0);
+            setAdminError(errMsg || "Không thể gửi lại mã OTP.");
+        } finally {
+            inFlightRef.current = false;
+            setResendingOtp(false);
         }
     };
 
@@ -84,10 +108,12 @@ export const useAdminLogin = () => {
 
     const handleOtpVerify = async () => {
         const code = otp.join("");
-        if (code.length < 6) return;
+        if (code.length < 6 || inFlightRef.current || adminLoading) return;
+        inFlightRef.current = true;
+        setAdminLoading(true);
         
         try {
-            const response = await authApi.verify2fa({ email: adminEmail, otpCode: code, challengeId });
+            const response = await authApi.verify2fa({ email: adminEmail.trim(), otpCode: code, challengeId });
             const { user, accessToken } = response.data;
             
             const roleStr = user.role?.toLowerCase() as AuthRole;
@@ -98,6 +124,9 @@ export const useAdminLogin = () => {
             setAdminError(err.response?.data?.message || "Mã OTP không hợp lệ hoặc đã hết hạn.");
             setOtp(["", "", "", "", "", ""]);
             otpRefs.current[0]?.focus();
+        } finally {
+            inFlightRef.current = false;
+            setAdminLoading(false);
         }
     };
 
@@ -107,6 +136,8 @@ export const useAdminLogin = () => {
         adminStep, setAdminStep,
         otp, setOtp,
         adminError, setAdminError,
+        adminLoading,
+        resendingOtp,
         failCount, setFailCount,
         countdown, setCountdown,
         otpRefs,

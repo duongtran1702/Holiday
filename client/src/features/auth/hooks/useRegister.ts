@@ -1,16 +1,19 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { atminDispatch } from '../../../core/store/reduxHook';
 import { setCredentials } from '../store/authSlice';
 import { authApi } from '../services/auth.api';
+import { extractCooldownSeconds, resolveSafeRedirect } from '../../../core/utils/helpers';
 
 export const useRegister = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const dispatch = atminDispatch();
-    const [tab, setTab] = useState<"b2c" | "b2b">("b2c");
+    const redirectTarget = resolveSafeRedirect(location.state);
     const [b2cStep, setB2cStep] = useState<"form" | "verify" | "done">("form");
-    const [b2bStep, setB2bStep] = useState<"form" | "pending">("form");
     const [isRegistering, setIsRegistering] = useState(false);
+    const [isResending, setIsResending] = useState(false);
+    const inFlightRef = useRef(false);
 
     const [b2c, setB2c] = useState({ name: "", phone: "", email: "", pw: "", confirm: "" });
     const [b2cError, setB2cError] = useState("");
@@ -25,9 +28,6 @@ export const useRegister = () => {
         return () => clearTimeout(timer);
     }, [resendCountdown]);
 
-    const [b2b, setB2b] = useState({ name: "", phone: "", email: "", pw: "", confirm: "", business: "", tax: "", address: "" });
-    const [b2bError, setB2bError] = useState("");
-
     const validateB2C = () => {
         if (!b2c.name.trim() || !b2c.phone.trim() || !b2c.email.trim() || !b2c.pw.trim()) return "Vui lòng điền đầy đủ các trường bắt buộc.";
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -37,45 +37,43 @@ export const useRegister = () => {
         return "";
     };
 
-    const validateB2B = () => {
-        if (!b2b.name.trim() || !b2b.phone.trim() || !b2b.email.trim() || !b2b.pw.trim() || !b2b.business.trim() || !b2b.address.trim()) return "Vui lòng điền đầy đủ các trường bắt buộc.";
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(b2b.email.trim())) return "Định dạng email không hợp lệ.";
-        if (b2b.pw !== b2b.confirm) return "Mật khẩu xác nhận không khớp.";
-        if (b2b.pw.length < 8) return "Mật khẩu phải có ít nhất 8 ký tự.";
-        return "";
-    };
-
     const handleB2CSubmit = async () => {
-        const e = validateB2C(); 
-        if (e) { setB2cError(e); return; } 
-        
+        if (inFlightRef.current || isRegistering) return;
+        const e = validateB2C();
+        if (e) { setB2cError(e); return; }
+
+        inFlightRef.current = true;
         setB2cError("");
         setIsRegistering(true);
         try {
-            await authApi.register({ email: b2c.email, password: b2c.pw, fullName: b2c.name, phone: b2c.phone });
+            await authApi.register({ email: b2c.email.trim(), password: b2c.pw, fullName: b2c.name.trim(), phone: b2c.phone.trim() });
             setVerifyOtp("");
             setVerifyError("");
             setVerifyLocked(false);
             setResendCountdown(60);
             setB2cStep("verify");
         } catch (err: any) {
-            setB2cError(err.response?.data?.message || "Đăng ký thất bại");
+            const errMsg = err.response?.data?.message;
+            const waitSec = extractCooldownSeconds(errMsg);
+            if (waitSec !== null) setResendCountdown(waitSec);
+            setB2cError(errMsg || "Đăng ký thất bại");
         } finally {
+            inFlightRef.current = false;
             setIsRegistering(false);
         }
     };
 
     const handleVerifyEmail = async () => {
-        if (verifyLocked) return;
+        if (verifyLocked || inFlightRef.current || isRegistering) return;
         if (!/^\d{6}$/.test(verifyOtp.trim())) {
             setVerifyError("Vui lòng nhập đủ 6 chữ số xác minh.");
             return;
         }
+        inFlightRef.current = true;
         setVerifyError("");
         setIsRegistering(true);
         try {
-            const response = await authApi.verifyEmail({ email: b2c.email, otpCode: verifyOtp.trim() });
+            const response = await authApi.verifyEmail({ email: b2c.email.trim(), otpCode: verifyOtp.trim() });
             const { user, accessToken } = response.data;
             const roleStr = (user.role?.toLowerCase() as any) || "customer";
             dispatch(setCredentials({ user, accessToken, role: roleStr }));
@@ -88,56 +86,38 @@ export const useRegister = () => {
             }
             setVerifyError(rawMsg.replace("OTP_MAX_ATTEMPTS:", "").replace("OTP_EXPIRED:", "").trim());
         } finally {
+            inFlightRef.current = false;
             setIsRegistering(false);
         }
     };
 
     const handleResendVerification = async () => {
-        if (resendCountdown > 0) return;
+        if (resendCountdown > 0 || inFlightRef.current || isResending) return;
+        inFlightRef.current = true;
+        setIsResending(true);
         setVerifyError("");
         setResendCountdown(60);
         try {
-            await authApi.resendVerification({ email: b2c.email });
+            await authApi.resendVerification({ email: b2c.email.trim() });
             setVerifyOtp("");
             setVerifyLocked(false);
         } catch (err: any) {
-            setResendCountdown(0);
-            setVerifyError(err.response?.data?.message || "Không thể gửi lại mã xác minh.");
-        }
-    };
-
-    const handleB2BSubmit = async () => {
-        const e = validateB2B(); 
-        if (e) { setB2bError(e); return; } 
-
-        setIsRegistering(true);
-        try {
-            await authApi.registerAgent({
-                email: b2b.email,
-                password: b2b.pw,
-                name: b2b.name,
-                phone: b2b.phone,
-                business: b2b.business,
-                tax: b2b.tax,
-                address: b2b.address
-            });
-            setB2bStep("pending");
-        } catch (err: any) {
-            setB2bError(err.response?.data?.message || "Đăng ký thất bại");
+            const errMsg = err.response?.data?.message;
+            const waitSec = extractCooldownSeconds(errMsg);
+            setResendCountdown(waitSec ?? 0);
+            setVerifyError(errMsg || "Không thể gửi lại mã xác minh.");
         } finally {
-            setIsRegistering(false);
+            inFlightRef.current = false;
+            setIsResending(false);
         }
     };
 
     return {
-        tab, setTab,
         b2cStep, setB2cStep,
-        b2bStep, setB2bStep,
         isRegistering,
+        isResending,
         b2c, setB2c,
         b2cError, setB2cError,
-        b2b, setB2b,
-        b2bError, setB2bError,
         handleB2CSubmit,
         handleVerifyEmail,
         handleResendVerification,
@@ -145,7 +125,7 @@ export const useRegister = () => {
         verifyError,
         verifyLocked,
         resendCountdown,
-        handleB2BSubmit,
+        redirectTarget,
         navigate
     };
 };

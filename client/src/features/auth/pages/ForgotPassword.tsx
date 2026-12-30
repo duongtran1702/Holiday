@@ -2,7 +2,7 @@ import { Mail, ArrowRight, RefreshCw, AlertCircle, CheckCircle } from "lucide-re
 import { InputField } from "../../../core/components/common/InputField";
 import { AuthLayout } from "../../../core/layout/AuthLayout";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { authApi } from "../services/auth.api";
 import { toast } from "sonner";
 
@@ -13,21 +13,25 @@ export function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const inFlightRef = useRef(false);
 
   const handleSubmit = async () => {
+    if (inFlightRef.current || loading) return;
     if (!email.trim()) {
       setError("Vui lòng nhập email.");
       return;
     }
+    inFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
-      await authApi.forgotPassword({ email });
+      await authApi.forgotPassword({ email: email.trim() });
       setSuccess(true);
       toast.success("Mã khôi phục đã được gửi vào email của bạn!");
     } catch (err: any) {
       setError(err.response?.data?.message || "Có lỗi xảy ra, vui lòng thử lại sau.");
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   };

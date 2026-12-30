@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { atminDispatch } from '../../../core/store/reduxHook';
 import { setCredentials } from '../store/authSlice';
 import { authApi } from '../services/auth.api';
 import { AuthRole } from '../../../core/types/index';
-import { useGoogleLogin } from '@react-oauth/google';
+import { resolveSafeRedirect } from '../../../core/utils/helpers';
 
 export const useUserLogin = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const dispatch = atminDispatch();
+    const redirectTarget = resolveSafeRedirect(location.state);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [userError, setUserError] = useState("");
@@ -36,15 +38,14 @@ export const useUserLogin = () => {
         try {
             const response = await authApi.login({ email: email.trim(), password, portal: 'customer' });
             const { user, accessToken } = response.data;
-            
+
             let roleStr = user.role?.toLowerCase() as AuthRole;
             if (!roleStr) roleStr = "customer";
 
             dispatch(setCredentials({ user, accessToken, role: roleStr }));
-            
-            if (roleStr === "agent") { navigate("/b2b"); }
-            else if (roleStr === "admin" || roleStr === "staff") { navigate("/admin"); }
-            else { navigate("/b2c"); }
+
+            if (roleStr === "admin" || roleStr === "staff") { navigate("/admin"); }
+            else { navigate(redirectTarget, { replace: true }); }
         } catch (error: any) {
             const { message } = error.response?.data || {};
             if (message && message.includes("ACCOUNT_LOCKED_3_ATTEMPTS")) {
@@ -61,35 +62,39 @@ export const useUserLogin = () => {
         }
     };
 
-    const googleLogin = useGoogleLogin({
-        onSuccess: async (tokenResponse) => {
-            setUserError("");
-            setUserLoading(true);
-            try {
-                const response = await authApi.loginWithGoogle({ accessToken: tokenResponse.access_token });
-                const { user, accessToken } = response.data;
-                
-                let roleStr = user.role?.toLowerCase() as AuthRole;
-                if (!roleStr) roleStr = "customer";
+    const handleGoogleCredential = async (credential?: string) => {
+        if (!credential) {
+            setUserError("Không nhận được Google ID Token.");
+            return;
+        }
+        setUserError("");
+        setUserLoading(true);
+        try {
+            const response = await authApi.loginWithGoogle({ idToken: credential });
+            const { user, accessToken } = response.data;
 
-                dispatch(setCredentials({ user, accessToken, role: roleStr }));
-                
-                if (roleStr === "agent") { navigate("/b2b"); }
-                else if (roleStr === "admin" || roleStr === "staff") { navigate("/admin"); }
-                else { navigate("/b2c"); }
-            } catch (error: any) {
-                const { message } = error.response?.data || {};
-                if (message) {
-                    setUserError(message);
-                } else {
-                    setUserError("Đăng nhập bằng Google thất bại.");
-                }
-            } finally {
-                setUserLoading(false);
+            let roleStr = user.role?.toLowerCase() as AuthRole;
+            if (!roleStr) roleStr = "customer";
+
+            dispatch(setCredentials({ user, accessToken, role: roleStr }));
+
+            if (roleStr === "admin" || roleStr === "staff") { navigate("/admin"); }
+            else { navigate(redirectTarget, { replace: true }); }
+        } catch (error: any) {
+            const { message } = error.response?.data || {};
+            if (message) {
+                setUserError(message);
+            } else {
+                setUserError("Đăng nhập bằng Google thất bại.");
             }
-        },
-        onError: () => setUserError('Đăng nhập Google thất bại.')
-    });
+        } finally {
+            setUserLoading(false);
+        }
+    };
+
+    const handleGoogleError = () => {
+        setUserError("Đăng nhập Google thất bại.");
+    };
 
     return {
         email, setEmail: (val: string) => { setEmail(val); setIsAccountLocked(false); },
@@ -100,6 +105,8 @@ export const useUserLogin = () => {
         showForgotModal,
         setShowForgotModal,
         handleUserLogin,
-        googleLogin
+        handleGoogleCredential,
+        handleGoogleError,
+        redirectTarget
     };
 };

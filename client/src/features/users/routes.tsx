@@ -1,9 +1,9 @@
 import { AdminUsers } from './pages/AdminUsers';
-import { AdminAgents } from './pages/AdminAgents';
 import { AdminCustomers } from './pages/AdminCustomers';
+import { AdminAuditLogs } from './pages/AdminAuditLogs';
 
 export const userAdminRoutes = [
     { path: 'users', element: <AdminUsers /> },
-    { path: 'agents', element: <AdminAgents /> },
-    { path: 'customers', element: <AdminCustomers /> }
+    { path: 'customers', element: <AdminCustomers /> },
+    { path: 'audit-logs', element: <AdminAuditLogs /> }
 ];

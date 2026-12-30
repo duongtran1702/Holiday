@@ -4,6 +4,7 @@ import { AuthLayout } from "../../../core/layout/AuthLayout";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useState, useRef, useEffect } from "react";
 import { authApi } from "../services/auth.api";
+import { extractCooldownSeconds } from "../../../core/utils/helpers";
 import { toast } from "sonner";
 
 export function ResetPasswordPage() {
@@ -23,13 +24,18 @@ export function ResetPasswordPage() {
     return () => clearTimeout(t);
   }, [countdown]);
 
+  const [resending, setResending] = useState(false);
+  const inFlightRef = useRef(false);
+
   const handleResendOtp = async () => {
     if (!email) {
       toast.error("Không tìm thấy email, vui lòng quay lại trang Quên mật khẩu.");
       return;
     }
-    if (countdown > 0) return;
+    if (countdown > 0 || inFlightRef.current || resending) return;
     
+    inFlightRef.current = true;
+    setResending(true);
     setCountdown(60);
     try {
       await authApi.forgotPassword({ email });
@@ -39,8 +45,13 @@ export function ResetPasswordPage() {
       otpRefs.current[0]?.focus();
       toast.success("Đã gửi lại mã OTP vào email của bạn.");
     } catch (err: any) {
-      setCountdown(0);
-      toast.error(err.response?.data?.message || "Không thể gửi lại mã OTP.");
+      const errMsg = err.response?.data?.message;
+      const waitSec = extractCooldownSeconds(errMsg);
+      setCountdown(waitSec ?? 0);
+      toast.error(errMsg || "Không thể gửi lại mã OTP.");
+    } finally {
+      inFlightRef.current = false;
+      setResending(false);
     }
   };
   
@@ -58,6 +69,7 @@ export function ResetPasswordPage() {
   };
 
   const handleSubmit = async () => {
+    if (inFlightRef.current || loading) return;
     if (otpLocked) {
       setError("Mã OTP đã bị vô hiệu hóa do nhập sai quá 5 lần. Vui lòng gửi lại mã mới.");
       return;
@@ -80,6 +92,7 @@ export function ResetPasswordPage() {
       return;
     }
 
+    inFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -94,6 +107,7 @@ export function ResetPasswordPage() {
       }
       setError(rawMsg.replace("OTP_MAX_ATTEMPTS:", "").replace("OTP_EXPIRED:", "").trim());
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -169,7 +183,7 @@ export function ResetPasswordPage() {
               {email ? (
                 countdown > 0
                   ? <span className="text-xs text-muted-foreground">Gửi lại mã ({countdown}s)</span>
-                  : <button onClick={handleResendOtp} className="text-xs text-accent hover:underline">Gửi lại mã OTP</button>
+                  : <button onClick={handleResendOtp} disabled={resending} className="text-xs text-accent hover:underline disabled:opacity-50">{resending ? "Đang gửi..." : "Gửi lại mã OTP"}</button>
               ) : (
                 <button onClick={() => navigate("/forgot-password")} className="text-xs text-accent hover:underline">Nhận lại mã?</button>
               )}

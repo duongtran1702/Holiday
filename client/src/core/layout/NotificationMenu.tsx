@@ -35,14 +35,15 @@ export interface AppNotification {
 }
 
 const mapNotificationType = (type: string, severity: string): NotificationType => {
-  if (type === 'ORDER' || type === 'AGENT') return 'success';
+  if (type === 'ORDER') return 'success';
   if (type === 'PROMOTION') return 'promotion';
   if (severity === 'WARNING' || severity === 'CRITICAL') return 'alert';
   return 'system';
 };
 
 // --- Mock Data ---
-import { notificationApi } from '../api/notification.api';
+import { notificationApi, NotificationResponse } from '../api/notification.api';
+import { API_BASE_URL } from '../utils/callApi';
 import { toast } from 'sonner';
 
 const getIconForType = (type: NotificationType) => {
@@ -62,40 +63,105 @@ const getIconForType = (type: NotificationType) => {
 
 export function NotificationMenu() {
   const navigate = useNavigate();
-  const { userRole } = atminSelector((state) => state.auth);
+  const { userRole, accessToken } = atminSelector((state) => state.auth);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [selectedNotif, setSelectedNotif] = useState<AppNotification | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const toAppNotification = (n: NotificationResponse): AppNotification => ({
+    id: n.id,
+    title: n.title || 'Thông báo mới',
+    message: n.message,
+    type: mapNotificationType(n.entityType, n.severity),
+    isRead: n.isRead,
+    createdAt: n.createdAt,
+    actionUrl: n.actionUrl,
+    actionData: n.metadata,
+    actionText: n.actionUrl ? 'Xem chi tiết' : undefined
+  });
+
   const fetchNotifications = async () => {
     try {
-      const res = userRole === 'admin' || userRole === 'staff' 
+      const res: any = userRole === 'admin' || userRole === 'staff'
         ? await notificationApi.getNotifications()
         : await notificationApi.getMyNotifications();
-        
-      setUnreadCount(res.unreadCount);
-      setNotifications(res.notifications.map(n => ({
-        id: n.id,
-        title: n.title || 'Thông báo mới',
-        message: n.message,
-        type: mapNotificationType(n.entityType, n.severity),
-        isRead: n.isRead,
-        createdAt: n.createdAt,
-        actionUrl: n.actionUrl,
-        actionData: n.metadata,
-        actionText: n.actionUrl ? 'Xem chi tiết' : undefined
-      })));
+
+      const payload = res?.data ?? res;
+      const list: NotificationResponse[] = Array.isArray(payload?.notifications) ? payload.notifications : [];
+      setUnreadCount(payload?.unreadCount ?? 0);
+      setNotifications(list.map(toAppNotification));
     } catch (error) {
       console.error('Failed to fetch notifications', error);
     }
   };
 
   React.useEffect(() => {
+    if (!accessToken) return;
     fetchNotifications();
-    // Optional: setup polling or WebSocket here
-  }, [userRole]);
+
+    const controller = new AbortController();
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const connectSse = async () => {
+      try {
+        const resp = await fetch(`${API_BASE_URL}/notifications/stream`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          credentials: 'include',
+          signal: controller.signal,
+        });
+        if (!resp.ok || !resp.body) return;
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let eventName = '';
+
+        while (!controller.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() ?? '';
+
+          for (const line of lines) {
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              const rawData = line.slice(5).trim();
+              if ((eventName === 'NOTIFICATION' || eventName === 'ADMIN_NOTIFICATION') && rawData) {
+                try {
+                  const parsed: NotificationResponse = JSON.parse(rawData);
+                  const mapped = toAppNotification(parsed);
+                  setNotifications(prev => prev.some(x => x.id === mapped.id) ? prev : [mapped, ...prev]);
+                  if (!mapped.isRead) {
+                    setUnreadCount(prev => prev + 1);
+                  }
+                  toast.info(mapped.title, { description: mapped.message });
+                } catch {
+                  // Bỏ qua nếu data không phải JSON notification
+                }
+              }
+            } else if (line === '') {
+              eventName = '';
+            }
+          }
+        }
+      } catch (err: any) {
+        if (!controller.signal.aborted) {
+          reconnectTimer = setTimeout(connectSse, 5000);
+        }
+      }
+    };
+
+    connectSse();
+
+    return () => {
+      controller.abort();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+    };
+  }, [userRole, accessToken]);
 
   const handleNotificationClick = async (notif: AppNotification) => {
     if (!notif.isRead) {
@@ -117,10 +183,9 @@ export function NotificationMenu() {
       setIsModalOpen(false);
       let finalUrl = selectedNotif.actionUrl;
       // Auto assign prefix based on role
-      const alreadyScoped = ['/admin/', '/b2b/', '/b2c/'].some(prefix => finalUrl.startsWith(prefix));
+      const alreadyScoped = ['/admin/', '/b2c/'].some(prefix => finalUrl.startsWith(prefix));
       if (finalUrl.startsWith('/') && !alreadyScoped) {
-        const prefix = (userRole === 'admin' || userRole === 'staff') ? '/admin' : 
-                       (userRole === 'agent') ? '/b2b' : '/b2c';
+        const prefix = (userRole === 'admin' || userRole === 'staff') ? '/admin' : '/b2c';
         finalUrl = prefix + finalUrl;
       }
       navigate(finalUrl, { state: selectedNotif.actionData });
