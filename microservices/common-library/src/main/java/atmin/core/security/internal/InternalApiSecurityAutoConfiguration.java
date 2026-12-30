@@ -64,7 +64,14 @@ public class InternalApiSecurityAutoConfiguration {
     }
 
     private static boolean isInternalPath(String path) {
-        return path != null && (path.startsWith("/api/v1/internal/") || path.startsWith("/internal/"));
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.replaceAll("/+", "/");
+        return normalized.equals("/api/v1/internal")
+                || normalized.startsWith("/api/v1/internal/")
+                || normalized.equals("/internal")
+                || normalized.startsWith("/internal/");
     }
 
     private static boolean constantTimeEquals(String a, String b) {

@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 import atmin.common.exception.ResourceNotFoundException;
 import atmin.common.exception.BadRequestException;
 
+import java.util.Map;
+
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
@@ -25,7 +27,11 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByEmailAndDeletedAtIsNull(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        String avatarUrl = mediaClient.uploadFile(file);
+        Map<String, String> response = mediaClient.uploadFile(file);
+        String avatarUrl = response != null ? response.get("mediaUrl") : null;
+        if (avatarUrl == null || avatarUrl.isBlank()) {
+            throw new BadRequestException("Không nhận được đường dẫn ảnh từ dịch vụ lưu trữ");
+        }
         user.setAvatarUrl(avatarUrl);
         userRepository.save(user);
 

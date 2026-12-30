@@ -95,6 +95,7 @@ public class DownstreamJwtSecurityAutoConfiguration {
                                 "/api/v1/payment/webhook",
                                 "/api/v1/payments/webhook",
                                 "/api/v1/internal/**",
+                                "/internal/**",
                                 "/actuator/**",
                                 "/error")
                         .permitAll()

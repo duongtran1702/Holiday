@@ -51,8 +51,9 @@ public class GatewayTracingFilter implements WebFilter, Ordered {
         ServerWebExchange mutatedExchange = exchange.mutate().request(mutatedRequest).build();
         mutatedExchange.getResponse().getHeaders().set(REQUEST_ID_HEADER, finalRequestId);
 
-        String path = mutatedExchange.getRequest().getURI().getPath();
-        if (isInternalPath(path)) {
+        String rawPath = mutatedExchange.getRequest().getURI().getRawPath();
+        String normalizedUriPath = mutatedExchange.getRequest().getURI().normalize().getPath();
+        if (isInternalPath(rawPath) || isInternalPath(normalizedUriPath)) {
             return errorWriter.writeError(
                     mutatedExchange,
                     HttpStatus.FORBIDDEN,
@@ -64,6 +65,13 @@ public class GatewayTracingFilter implements WebFilter, Ordered {
     }
 
     private static boolean isInternalPath(String path) {
-        return path != null && (path.startsWith("/api/v1/internal/") || path.startsWith("/internal/"));
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.replaceAll("/+", "/").toLowerCase();
+        return normalized.equals("/api/v1/internal")
+                || normalized.startsWith("/api/v1/internal/")
+                || normalized.equals("/internal")
+                || normalized.startsWith("/internal/");
     }
 }
