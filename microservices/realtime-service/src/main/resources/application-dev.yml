@@ -1,0 +1,4 @@
+# Development profile overrides for realtime-service
+logging:
+  level:
+    atmin: DEBUG

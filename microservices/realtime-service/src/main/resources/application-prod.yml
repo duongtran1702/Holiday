@@ -1,0 +1,7 @@
+# Production profile overrides for realtime-service
+jwt:
+  secret-key: ${JWT_SECRET_KEY}
+
+logging:
+  level:
+    atmin: INFO

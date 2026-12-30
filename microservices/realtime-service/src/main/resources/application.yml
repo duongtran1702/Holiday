@@ -1,0 +1,75 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: realtime-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:microservices/.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  mongodb:
+    uri: mongodb://${MONGO_HOST:localhost}:${MONGO_PORT:27017}/holiday_realtime
+    auto-index-creation: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: realtime-service-group
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+  cloud:
+    openfeign:
+      httpclient:
+        hc5:
+          enabled: true
+      circuitbreaker:
+        enabled: true
+
+jwt:
+  secret-key: ${JWT_SECRET_KEY:WVhSdGFXNHRkSEpoYmkxMmFYQXRjSEp2TFdWc2FYUmxMV1JsZG1Wc2IzQmxjaTFpWVdOclpXNWtMVEpyTmc9PQ==}
+  public-key: ${JWT_PUBLIC_KEY:}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/api/v1/internal/.well-known/jwks.json}
+  jwks-internal-key: ${INTERNAL_API_KEY:holiday-internal-dev-key}
+  access-expiration: 300000
+  refresh-expiration: 604800000
+
+app:
+  frontend:
+    url: ${FRONTEND_URL:http://localhost:5173}
+  services:
+    identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+    commerce-url: ${COMMERCE_SERVICE_URL:http://localhost:8082}
+  ai:
+    enabled: ${CHAT_AI_ENABLED:true}
+    reply-delay-seconds: ${CHAT_AI_DELAY_SECONDS:15}
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-2.5-flash}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        waitDurationInOpenState: 5s
+        failureRateThreshold: 50
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
