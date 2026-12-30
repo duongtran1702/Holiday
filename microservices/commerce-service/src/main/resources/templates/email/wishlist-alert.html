@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Thông báo sản phẩm yêu thích</title>
+</head>
+<body style="margin: 0; padding: 36px 16px; background-color: #f8fafc; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a;">
+    <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);">
+        <div style="padding: 28px 24px; text-align: center; background: #1e293b; color: #ffffff;">
+            <h2 style="margin: 0; font-size: 22px; font-weight: 700;" th:text="${shopName}">Holiday Fashion</h2>
+            <p style="margin: 6px 0 0; font-size: 13px; color: #cbd5e1;">Thông báo từ danh sách yêu thích của bạn</p>
+        </div>
+
+        <div style="padding: 28px 24px;">
+            <div style="background: #f1f5f9; border-radius: 14px; padding: 18px; text-align: center; margin-bottom: 24px;">
+                <p style="margin: 0; font-size: 16px; font-weight: 700; color: #0f172a;"
+                   th:text="${isRestock ? 'Biến thể bạn chờ đã có hàng lại!' : 'Sản phẩm bạn thích vừa giảm giá!'}">
+                    Cập nhật sản phẩm
+                </p>
+            </div>
+
+            <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #334155;">
+                Chào <strong th:text="${customerName}">Quý khách</strong>,<br/>
+                <span th:if="${isRestock}">
+                    Mẫu <strong th:text="${productName}">Sản phẩm</strong> (<span th:text="${variantLabel}">Size M</span>) vừa được bổ sung vào kho. Đặt ngay trước khi hết size nhé!
+                </span>
+                <span th:unless="${isRestock}">
+                    Mẫu <strong th:text="${productName}">Sản phẩm</strong> (<span th:text="${variantLabel}">Size M</span>) hiện chỉ còn
+                    <strong style="color: #dc2626;" th:text="${priceText}">200.000đ</strong>
+                    <span th:if="${discountPercent != null}" th:text="'(-' + ${discountPercent} + '%)'">(-20%)</span>.
+                </span>
+            </p>
+
+            <div style="text-align: center; margin-top: 26px;">
+                <a th:href="${targetUrl}"
+                   style="display: inline-block; padding: 13px 26px; background: #0f172a; color: #ffffff; text-decoration: none; border-radius: 10px; font-size: 14px; font-weight: 600;">
+                    Xem ngay biến thể này
+                </a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

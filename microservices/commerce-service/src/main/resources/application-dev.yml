@@ -1,0 +1,4 @@
+# Development profile overrides for commerce-service
+logging:
+  level:
+    atmin: DEBUG
